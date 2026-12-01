@@ -1,0 +1,68 @@
+"""应用层门面：LeapGraph 类。
+
+只负责调用顺序与数据传递，不含算法实现，保证 CLI、Python API 共享同一套逻辑。
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from leapgraph.core.cycles import find_cycles
+from leapgraph.core.learning import learn_weights
+from leapgraph.core.walking import random_walk
+from leapgraph.io.corpus import load_episodes
+from leapgraph.io.serialize import load_graph, save_graph
+from leapgraph.model import Graph, LeapGraphError, LearningParams, WalkParams, WalkResult
+
+
+class UnknownNodeError(ValueError, LeapGraphError):
+    """起点不在图中。"""
+
+
+class LeapGraph:
+    """联想图门面：加载、学习、跳跃、闭环、保存的统一入口。"""
+
+    def __init__(self, graph: Graph, params: LearningParams) -> None:
+        self.graph = graph
+        self.params = params
+
+    @classmethod
+    def from_episodes(
+        cls, episodes: list[list[str]], params: LearningParams | None = None
+    ) -> LeapGraph:
+        """从经验片段学习出图。"""
+        if params is None:
+            params = LearningParams()
+        graph = learn_weights(episodes, params)
+        return cls(graph, params)
+
+    @classmethod
+    def from_file(
+        cls, path: str | Path, params: LearningParams | None = None
+    ) -> LeapGraph:
+        """从经验数据文件加载并学习。"""
+        episodes = load_episodes(path)
+        return cls.from_episodes(episodes, params)
+
+    def walk(self, start: str, params: WalkParams | None = None) -> WalkResult:
+        """从起点执行带温度的随机游走。"""
+        if params is None:
+            params = WalkParams()
+        if not self.graph.has_node(start):
+            available = ", ".join(sorted(self.graph.nodes)) or "（空）"
+            raise UnknownNodeError(f"起点 {start!r} 不在图中；可用起点: {available}")
+        return random_walk(self.graph, start, params)
+
+    def cycles(self, max_length: int = 6) -> list[tuple[str, ...]]:
+        """枚举图中的简单环。"""
+        return find_cycles(self.graph, max_length)
+
+    def save(self, path: str | Path) -> None:
+        """保存图与学习参数。"""
+        save_graph(self.graph, self.params, path)
+
+    @classmethod
+    def load(cls, path: str | Path) -> LeapGraph:
+        """从文件加载图与学习参数。"""
+        graph, params = load_graph(path)
+        return cls(graph, params)

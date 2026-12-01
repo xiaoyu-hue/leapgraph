@@ -70,18 +70,19 @@ class WalkParams:
 ```python
 @dataclass
 class WalkResult:
-    path: list[str]
-    steps: list[StepInfo]
+    start: str
+    path: tuple[str, ...]
+    steps: tuple[WalkStep, ...]
 ```
 
 - `path`：从起点开始的完整路径。
 - `steps`：每一步的详情。
 
 ```python
-@dataclass
-class StepInfo:
+@dataclass(frozen=True)
+class WalkStep:
     source: str
-    chosen: str
+    chosen: str | None             # 无邻居时为 None
     candidates: dict[str, float]   # 邻居到其被选概率的映射
 ```
 
@@ -94,7 +95,7 @@ import leapgraph
 from leapgraph import LeapGraph, LearningParams, WalkParams
 ```
 
-`leapgraph.__all__` 包含：`LeapGraph`、`Edge`、`LearningParams`、`WalkParams`、`WalkResult`、`Graph`、`learn_weights`、`random_walk`、`find_cycles`。
+`leapgraph.__all__` 包含：`LeapGraph`、`Edge`、`Graph`、`LeapGraphError`、`LearningParams`、`WalkParams`、`WalkResult`、`WalkStep`、`UnknownNodeError`、`CorpusError`、`VersionMismatchError`、`learn_weights`、`random_walk`、`find_cycles`。
 
 ### 3.2 LeapGraph 类
 

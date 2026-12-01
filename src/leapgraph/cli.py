@@ -1,0 +1,147 @@
+"""命令行适配层：解析参数、调用 LeapGraph、格式化输出、映射退出码。
+
+本层是唯一把异常转成用户可读信息并设置退出码的地方，库使用者直接面向异常编程。
+
+退出码约定：
+    0 成功；1 未预期错误；2 输入数据/参数错误；3 版本不兼容；4 起点不存在。
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+
+from leapgraph import (
+    CorpusError,
+    LearningParams,
+    LeapGraph,
+    UnknownNodeError,
+    VersionMismatchError,
+    WalkParams,
+    __version__,
+)
+from leapgraph.core.walking import InvalidParameterError
+
+# 内置演示数据（demo 子命令使用，不依赖外部文件）
+DEMO_EPISODES = [
+    ["月色", "思念", "中秋", "烧烤"],
+    ["月色", "思念", "中秋"],
+    ["月色", "思念", "中秋"],
+    ["大树", "木材", "房屋", "家"],
+    ["大树", "木材", "房屋", "家"],
+    ["海洋", "绵羊", "岛屿"],
+]
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="leapgraph",
+        description="从经验数据学习概念关联、执行概率跳跃与闭环检测",
+    )
+    parser.add_argument("--version", action="version", version=f"leapgraph {__version__}")
+    sub = parser.add_subparsers(dest="command")
+
+    p_learn = sub.add_parser("learn", help="从经验数据学习并保存图")
+    p_learn.add_argument("-i", "--input", required=True, help="经验数据 JSON 文件")
+    p_learn.add_argument("-o", "--output", required=True, help="输出图 JSON 文件")
+    p_learn.add_argument("--no-smoothing", action="store_true", help="关闭加一平滑")
+
+    p_walk = sub.add_parser("walk", help="从起点执行带温度的跳跃")
+    p_walk.add_argument("-g", "--graph", required=True, help="图 JSON 文件")
+    p_walk.add_argument("-s", "--start", required=True, help="起点概念")
+    p_walk.add_argument("-n", "--steps", type=int, default=5, help="步数，默认 5")
+    p_walk.add_argument("-t", "--temperature", type=float, default=1.0, help="温度，默认 1.0")
+    p_walk.add_argument("--seed", type=int, default=None, help="随机种子")
+
+    p_cycles = sub.add_parser("cycles", help="枚举图中的闭环")
+    p_cycles.add_argument("-g", "--graph", required=True, help="图 JSON 文件")
+    p_cycles.add_argument("--max-length", type=int, default=6, help="最大环长度，默认 6")
+
+    sub.add_parser("demo", help="用内置数据跑通全流程")
+
+    return parser
+
+
+def cmd_learn(args: argparse.Namespace) -> int:
+    lg = LeapGraph.from_file(args.input, LearningParams(smoothing=not args.no_smoothing))
+    lg.save(args.output)
+    print(f"学习完成：{len(lg.graph.nodes)} 个节点，{len(lg.graph.edges)} 条边 → {args.output}")
+    return 0
+
+
+def cmd_walk(args: argparse.Namespace) -> int:
+    lg = LeapGraph.load(args.graph)
+    result = lg.walk(args.start, WalkParams(
+        temperature=args.temperature, steps=args.steps, seed=args.seed
+    ))
+    print(" → ".join(result.path))
+    for i, step in enumerate(result.steps, 1):
+        probs = ", ".join(f"{n}={p:.3f}" for n, p in step.candidates.items())
+        print(f"  第{i}步 {step.source}: [{probs}] → 选 {step.chosen}")
+    return 0
+
+
+def cmd_cycles(args: argparse.Namespace) -> int:
+    lg = LeapGraph.load(args.graph)
+    cycles = lg.cycles(args.max_length)
+    if not cycles:
+        print("未发现闭环")
+    else:
+        print(f"发现 {len(cycles)} 个闭环：")
+        for c in cycles:
+            print("  " + " → ".join(c) + " → " + c[0])
+    return 0
+
+
+def cmd_demo(args: argparse.Namespace) -> int:
+    print("LeapGraph 演示（内置数据）\n")
+    lg = LeapGraph.from_episodes(DEMO_EPISODES)
+    print(f"学习结果：{len(lg.graph.nodes)} 个节点，{len(lg.graph.edges)} 条边")
+    print("\n月色的邻居：")
+    for node, w in sorted(lg.graph.neighbors("月色").items(), key=lambda x: -x[1]):
+        print(f"  {node}: {w:.3f}")
+    print("\n从月色跳跃 5 步（种子 42）：")
+    print("  " + " → ".join(lg.walk("月色", WalkParams(steps=5, seed=42)).path))
+    cycles = lg.cycles()
+    print(f"\n闭环：{len(cycles)} 个")
+    for c in cycles[:5]:
+        print("  " + " → ".join(c) + " → " + c[0])
+    return 0
+
+
+HANDLERS = {
+    "learn": cmd_learn,
+    "walk": cmd_walk,
+    "cycles": cmd_cycles,
+    "demo": cmd_demo,
+}
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.command is None:
+        parser.print_help()
+        return 0
+
+    try:
+        return HANDLERS[args.command](args)
+    except CorpusError as exc:
+        print(f"数据错误：{exc}", file=sys.stderr)
+        return 2
+    except VersionMismatchError as exc:
+        print(f"版本错误：{exc}", file=sys.stderr)
+        return 3
+    except UnknownNodeError as exc:
+        print(f"起点错误：{exc}", file=sys.stderr)
+        return 4
+    except InvalidParameterError as exc:
+        print(f"参数错误：{exc}", file=sys.stderr)
+        return 2
+    except (FileNotFoundError, ValueError, KeyError) as exc:
+        print(f"错误：{exc}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

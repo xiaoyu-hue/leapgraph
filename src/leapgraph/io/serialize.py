@@ -1,0 +1,93 @@
+"""图的 JSON 序列化与反序列化。
+
+文件格式（PRD FR-05）：
+    {
+      "version": "0.1",
+      "nodes": [...],
+      "edges": [{"a": ..., "b": ..., "weight": ..., "cooccurrence": ...}],
+      "params": {"smoothing": ..., "min_weight": ...}
+    }
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from leapgraph.model import Graph, LeapGraphError, LearningParams
+
+FORMAT_VERSION = "0.1"
+
+
+class VersionMismatchError(LeapGraphError):
+    """图文件主版本与当前程序不兼容。"""
+
+
+def save_graph(graph: Graph, params: LearningParams, path: str | Path) -> None:
+    """把图与学习参数保存为 JSON 文件。
+
+    参数:
+        graph: 待保存的图。
+        params: 学习参数，一并保存以便复现。
+        path: 输出文件路径。
+    """
+    payload = {
+        "version": FORMAT_VERSION,
+        "nodes": sorted(graph.nodes),
+        "edges": [
+            {
+                "a": e.source,
+                "b": e.target,
+                "weight": e.weight,
+                "cooccurrence": e.cooccurrence,
+            }
+            for e in graph.to_edges()
+        ],
+        "params": {
+            "smoothing": params.smoothing,
+            "min_weight": params.min_weight,
+        },
+    }
+    p = Path(path)
+    p.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def load_graph(path: str | Path) -> tuple[Graph, LearningParams]:
+    """从 JSON 文件加载图与学习参数。
+
+    异常:
+        FileNotFoundError: 文件不存在。
+        json.JSONDecodeError: 文件损坏。
+        VersionMismatchError: 主版本不兼容。
+        ValueError: 必需字段缺失或结构错误。
+    """
+    p = Path(path)
+    raw = p.read_text(encoding="utf-8")
+    data = json.loads(raw)
+
+    if not isinstance(data, dict):
+        raise ValueError("图文件顶层必须是对象")
+
+    version = data.get("version")
+    if not isinstance(version, str):
+        raise ValueError("图文件缺少 version 字段")
+    # 主版本（第一段）必须一致
+    if version.split(".")[0] != FORMAT_VERSION.split(".")[0]:
+        raise VersionMismatchError(
+            f"图文件版本 {version} 与当前程序支持的 {FORMAT_VERSION} 不兼容"
+        )
+
+    graph = Graph()
+    for node in data.get("nodes", []):
+        graph.nodes.add(node)
+    for edge in data.get("edges", []):
+        graph.add_edge(
+            edge["a"], edge["b"], float(edge["weight"]), int(edge["cooccurrence"])
+        )
+
+    params_data = data.get("params", {})
+    params = LearningParams(
+        smoothing=bool(params_data.get("smoothing", True)),
+        min_weight=float(params_data.get("min_weight", 0.0)),
+    )
+    return graph, params

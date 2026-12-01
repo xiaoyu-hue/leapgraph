@@ -1,0 +1,152 @@
+"""全系统共享的数据结构定义。
+
+本模块只定义数据结构与不依赖业务逻辑的基础操作，不含任何算法实现，
+也不依赖文件、命令行或其他项目模块。核心层、I/O 层、应用层均依赖本模块。
+
+设计要点：
+    - Edge 为不可变值对象，保证作为字典键或集合元素时行为稳定。
+    - Graph 以规范化键 (min(a,b), max(a,b)) 存储无向边，保证边唯一。
+    - adjacency 同步维护双向邻接，采样时无需遍历全部边。
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+
+class LeapGraphError(Exception):
+    """LeapGraph 全部自定义异常的基类，便于统一捕获。"""
+
+
+def _normalize_pair(a: str, b: str) -> tuple[str, str]:
+    """把无向边两端按字典序规范化，使 (a,b) 与 (b,a) 得到同一把键。"""
+    return (a, b) if a <= b else (b, a)
+
+
+@dataclass(frozen=True, slots=True)
+class Edge:
+    """一条无向带权边。
+
+    属性:
+        source: 规范化后的起点（字典序较小者）。
+        target: 规范化后的终点（字典序较大者）。
+        weight: 关联权重，非负有限浮点数。
+        cooccurrence: 两端在经验数据中共同出现的次数。
+    """
+
+    source: str
+    target: str
+    weight: float
+    cooccurrence: int
+
+
+@dataclass(slots=True)
+class LearningParams:
+    """权重学习参数。
+
+    属性:
+        smoothing: 是否启用加一平滑，避免零概率导致的无穷 PMI。
+        min_weight: 权重下限，低于此值的边在生成图时丢弃。
+    """
+
+    smoothing: bool = True
+    min_weight: float = 0.0
+
+
+@dataclass(slots=True)
+class WalkParams:
+    """随机游走参数。
+
+    属性:
+        temperature: 采样温度，必须为正数。越小越确定，越大越随机。
+        steps: 步数，必须为正整数。
+        seed: 随机种子，固定后结果可复现；None 表示不固定。
+    """
+
+    temperature: float = 1.0
+    steps: int = 5
+    seed: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class WalkStep:
+    """游走中一步的可解释记录。
+
+    属性:
+        source: 本步出发节点。
+        candidates: 候选邻居到其被采样概率的映射。
+        chosen: 本步实际走到的节点；无邻居时为 None。
+    """
+
+    source: str
+    candidates: dict[str, float] = field(default_factory=dict)
+    chosen: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class WalkResult:
+    """一次完整游走的可解释结果。
+
+    属性:
+        start: 起点。
+        path: 依次经过的节点序列，第一个元素为起点。
+        steps: 每一步的候选概率与实际选择，用于解释"为什么这样跳"。
+    """
+
+    start: str
+    path: tuple[str, ...]
+    steps: tuple[WalkStep, ...]
+
+
+class Graph:
+    """无向带权图。
+
+    内部同时维护 edges（规范化边表）与 adjacency（双向邻接表），
+    二者在 add_edge 时同步更新，保证一致性。
+    """
+
+    __slots__ = ("nodes", "edges", "adjacency", "_cooccurrence")
+
+    def __init__(self) -> None:
+        self.nodes: set[str] = set()
+        self.edges: dict[tuple[str, str], float] = {}
+        self.adjacency: dict[str, dict[str, float]] = {}
+        self._cooccurrence: dict[tuple[str, str], int] = {}
+
+    def add_edge(self, a: str, b: str, weight: float, cooccurrence: int) -> None:
+        """添加或更新一条无向边，并同步维护节点集与邻接表。
+
+        重复添加同一条边时，后一次覆盖前一次的权重与共现次数。
+        """
+        key = _normalize_pair(a, b)
+        self.nodes.add(a)
+        self.nodes.add(b)
+        self.edges[key] = weight
+        self._cooccurrence[key] = cooccurrence
+        self.adjacency.setdefault(a, {})[b] = weight
+        self.adjacency.setdefault(b, {})[a] = weight
+
+    def neighbors(self, node: str) -> dict[str, float]:
+        """返回节点的邻接字典；节点不存在时返回空字典。"""
+        return dict(self.adjacency.get(node, {}))
+
+    def has_node(self, node: str) -> bool:
+        """判断节点是否在图中。"""
+        return node in self.nodes
+
+    def cooccurrence(self, a: str, b: str) -> int:
+        """返回两端共同出现次数；边不存在时返回 0。"""
+        return self._cooccurrence.get(_normalize_pair(a, b), 0)
+
+    def weight(self, a: str, b: str) -> float | None:
+        """返回无向边权重；边不存在时返回 None。"""
+        return self.edges.get(_normalize_pair(a, b))
+
+    def to_edges(self) -> list[Edge]:
+        """把所有边转换为 Edge 列表，按 (source, target) 排序，便于稳定输出。"""
+        result = [
+            Edge(source=a, target=b, weight=w, cooccurrence=self._cooccurrence[(a, b)])
+            for (a, b), w in self.edges.items()
+        ]
+        result.sort(key=lambda e: (e.source, e.target))
+        return result

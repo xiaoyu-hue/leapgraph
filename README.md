@@ -1,0 +1,321 @@
+# LeapGraph
+
+> 从经验数据中学习概念关联、执行带温度的随机跳跃、并检测闭环的零依赖 Python 算法库。
+
+![Python](https://img.shields.io/badge/Python-3.15%2B-blue)
+![版本](https://img.shields.io/badge/version-0.1.0-green)
+![测试](https://img.shields.io/badge/tests-74%20passed-brightgreen)
+![覆盖率](https://img.shields.io/badge/coverage-96%25-brightgreen)
+![依赖](https://img.shields.io/badge/dependencies-none-brightgreen)
+![代码许可](https://img.shields.io/badge/code-PolyForm%20NC%201.0.0-orange)
+![文档许可](https://img.shields.io/badge/docs-CC%20BY--NC%204.0-orange)
+
+## 目录
+
+- [项目简介](#项目简介)
+- [核心特性](#核心特性)
+- [快速开始](#快速开始)
+- [安装](#安装)
+- [使用指南](#使用指南)
+  - [Python API](#python-api)
+  - [命令行](#命令行)
+- [核心概念](#核心概念)
+- [数据格式](#数据格式)
+- [项目结构](#项目结构)
+- [文档导航](#文档导航)
+- [开发与测试](#开发与测试)
+- [技术基线](#技术基线)
+- [许可与署名](#许可与署名)
+
+## 项目简介
+
+LeapGraph 解决一个具体问题：给定一批"哪些概念曾一起出现"的经验数据，自动学出一张带权重的关联图，在这张图上模拟"跳跃式联想"，并找出其中首尾相接的闭环。
+
+它不预设任何概念之间的关系。所有边的权重都由数据计算得出——同一批数据必然得到同一张图，换一批数据则图随之改变。这一点使它区别于把规则写死的演示程序：连接是学出来的，不是编出来的。
+
+典型用途包括：概念联想建模、语义网络的探索性分析、关联规则的可视化前处理，以及作为"网状 / 跳跃 / 闭环"这一类思维模型的算法研究基座。
+
+## 核心特性
+
+- **数据驱动的权重学习**：以共现统计与 PPMI（正点互信息）计算边权，支持加一平滑以避免零概率，支持权重下限过滤。
+- **带温度的跳跃**：以 softmax 按边权采样下一步；温度越低越接近确定性选择，越高越随机，用单一参数刻画"逻辑"与"跳跃"之间的过渡。
+- **可解释的每一步**：一次游走不仅返回路径，还记录每一步所有候选节点的采样概率与实际选择，便于解释"为什么这样跳"。
+- **闭环检测**：枚举图中的简单环（长度下限为 3，排除 A→B→A 的往返），按节点序列规范化去重，可设最大环长度。
+- **零第三方依赖**：仅使用 Python 标准库，无运行时依赖，便于审计与部署。
+- **双入口**：Python API 与命令行共享同一套应用层逻辑，行为一致。
+- **可复现**：随机种子外部注入，固定种子后游走结果完全一致。
+
+## 快速开始
+
+三步跑通完整流程（需 Python 3.15 及以上）：
+
+```bash
+# 1. 安装
+pip install -e .
+
+# 2. 用内置数据看一遍全流程（学习 → 邻居 → 跳跃 → 闭环）
+leapgraph demo
+
+# 3. 用自己的数据：从经验数据学出图
+leapgraph learn -i examples/episodes.json -o graph.json
+leapgraph walk  -g graph.json -s 月色 -n 5 -t 1.0 --seed 42
+leapgraph cycles -g graph.json --max-length 3
+```
+
+`leapgraph demo` 的真实输出：
+
+```text
+学习结果：11 个节点，15 条边
+
+月色的邻居：
+  思念: 3.599
+  中秋: 3.599
+  烧烤: 3.599
+
+从月色跳跃 5 步（种子 42）：
+  月色 → 中秋 → 月色 → 思念 → 月色 → 烧烤
+
+闭环：15 个
+  中秋 → 思念 → 月色 → 中秋
+  中秋 → 思念 → 烧烤 → 中秋
+  中秋 → 月色 → 烧烤 → 中秋
+  ...
+```
+
+## 安装
+
+### 环境要求
+
+- Python 3.15 或更高版本（`requires-python = ">=3.15"`；低于该版本将被安装器拒绝）。
+- 无第三方运行时依赖。
+
+### 从源码安装
+
+```bash
+cd <项目根目录>
+pip install -e .
+```
+
+安装完成后验证：
+
+```bash
+leapgraph --version
+# 预期输出：leapgraph 0.1.0
+```
+
+`leapgraph` 命令由 `pyproject.toml` 中的 `[project.scripts]` 注册；若命令未出现在 PATH 中，可用 `python -m leapgraph.cli` 等价调用。
+
+### 安装测试依赖（可选）
+
+```bash
+pip install -e ".[test]"
+```
+
+## 使用指南
+
+### Python API
+
+`LeapGraph` 是统一入口，封装加载、学习、跳跃、闭环、保存的全流程。
+
+从经验片段学习并跳跃：
+
+```python
+from leapgraph import LeapGraph, WalkParams
+
+episodes = [
+    ["月色", "思念", "中秋"],
+    ["月色", "思念", "中秋"],
+    ["大树", "木材", "房屋", "家"],
+]
+
+lg = LeapGraph.from_episodes(episodes)
+
+# 查看某节点的邻居及其权重（由数据学出，非预设）
+print(lg.graph.neighbors("月色"))
+
+# 从"月色"跳 5 步，固定种子以复现
+result = lg.walk("月色", WalkParams(steps=5, temperature=1.0, seed=42))
+print(" → ".join(result.path))
+
+# 查看每一步的候选概率与实际选择
+for step in result.steps:
+    print(step.source, step.candidates, "→", step.chosen)
+```
+
+从文件加载与保存：
+
+```python
+from leapgraph import LeapGraph, LearningParams
+
+# 从经验数据文件学习
+lg = LeapGraph.from_file("examples/episodes.json", LearningParams(smoothing=True))
+lg.save("graph.json")
+
+# 从图文件恢复（追加数据、换参数重新跳跃，无需重新学习）
+lg2 = LeapGraph.load("graph.json")
+print(len(lg2.graph.nodes), "个节点，", len(lg2.graph.edges), "条边")
+```
+
+闭环检测：
+
+```python
+cycles = lg.cycles(max_length=3)
+for cycle in cycles[:5]:
+    print(" → ".join(cycle) + " → " + cycle[0])
+```
+
+### 命令行
+
+| 子命令 | 作用 | 主要参数 |
+|---|---|---|
+| `learn` | 从经验数据学习并保存图 | `-i` 输入 JSON，`-o` 输出 JSON，`--no-smoothing` 关闭平滑 |
+| `walk` | 从起点执行带温度的跳跃 | `-g` 图文件，`-s` 起点，`-n` 步数，`-t` 温度，`--seed` 种子 |
+| `cycles` | 枚举图中的闭环 | `-g` 图文件，`--max-length` 最大环长度 |
+| `demo` | 用内置数据跑通全流程 | 无 |
+| `--version` | 打印版本号 | 无 |
+
+用 `examples/episodes.json` 的真实输出：
+
+```text
+$ leapgraph learn -i examples/episodes.json -o graph.json
+学习完成：15 个节点，21 条边 → graph.json
+
+$ leapgraph walk -g graph.json -s 月色 -n 5 -t 1.0 --seed 42
+月色 → 思念 → 中秋 → 思念 → 中秋 → 月饼
+  第1步 月色: [中秋=0.286, 思念=0.357, 烧烤=0.357] → 选 思念
+  第2步 思念: [中秋=0.286, 月色=0.357, 烧烤=0.357] → 选 中秋
+  ...
+
+$ leapgraph cycles -g graph.json --max-length 3
+发现 11 个闭环：
+  中秋 → 团圆 → 月饼 → 中秋
+  中秋 → 思念 → 月色 → 中秋
+  ...
+```
+
+**退出码**：0 成功；1 未预期错误；2 输入数据或参数错误；3 图文件版本不兼容；4 起点不在图中。脚本可直接依赖退出码做自动化判断。
+
+## 核心概念
+
+| 概念 | 含义 | 对应实现 |
+|---|---|---|
+| 联想图 | 由节点（概念）与边（关联）构成的结构 | `Graph`、`Edge` |
+| 关联学习 | "一起出现"的概念之间建立更强的边 | `learning.py` 共现统计 + PPMI |
+| 跳跃 | 按边权概率从当前节点走到邻居 | `walking.py` 温度采样 + 随机游走 |
+| 闭环 | 从一点出发沿边绕回自身的路径 | `cycles.py` 简单环枚举 |
+
+**权重如何学出**：统计每对概念的经验共现次数，用 PPMI 衡量关联强度——两个概念"同时出现"相对"各自出现"越出乎意料，权重越高。加一平滑保证从未共现的组合不产生无穷值；低于 `min_weight` 的边被丢弃。
+
+**温度如何起作用**：跳转概率正比于 `exp(边权 / 温度)` 并经 softmax 归一化。温度趋近 0 时几乎总走最强连接（确定性，近似"逻辑"）；温度升高时各邻居概率趋于均匀（随机性，近似"跳跃"）。
+
+**闭环如何去重**：同一组节点构成环，无论从哪个节点起、顺时针还是逆时针，都归一化为同一个规范序列，只计一次。长度小于 3 的往返（A→B→A）不计为环。
+
+## 数据格式
+
+### 经验数据（输入）
+
+一个 JSON 对象，`episodes` 是若干片段的数组，每个片段是一组共同出现的概念：
+
+```json
+{
+  "episodes": [
+    ["月色", "思念", "中秋", "烧烤"],
+    ["月色", "思念", "中秋"],
+    ["大树", "木材", "房屋", "家"]
+  ]
+}
+```
+
+加载时会自动清洗：去除空片段、去除片段内重复概念、去除概念前后的空白。
+
+### 图数据（输出 / 可再加载）
+
+```json
+{
+  "version": "0.1",
+  "nodes": ["中秋", "思念", "月色", "大树", "家"],
+  "edges": [
+    {
+      "a": "中秋",
+      "b": "思念",
+      "weight": 3.6686767467964168,
+      "cooccurrence": 1
+    }
+  ]
+}
+```
+
+`version` 为格式主版本号，加载时校验：主版本不兼容会抛出 `VersionMismatchError`（命令行退出码 3）。边以无向方式存储，`a`、`b` 顺序不影响语义。
+
+## 项目结构
+
+```text
+leapgraph/
+├── src/leapgraph/
+│   ├── __init__.py          # 公共 API 门面与版本号
+│   ├── model.py             # 数据层：Edge/Graph/参数/结果/异常基类
+│   ├── core/                # 核心算法层（纯函数，不碰文件）
+│   │   ├── learning.py      # 共现 + PPMI 权重学习
+│   │   ├── walking.py       # 温度采样 + 随机游走
+│   │   └── cycles.py        # 环枚举 + 规范化去重
+│   ├── io/                  # 输入输出层
+│   │   ├── corpus.py        # 经验数据加载与清洗
+│   │   └── serialize.py     # 图 JSON 读写与版本校验
+│   ├── service.py           # 应用层：LeapGraph 门面
+│   └── cli.py               # 适配层：命令行
+├── tests/                   # 74 项单元测试
+├── docs/                    # 项目文档（见"文档导航"）
+├── examples/                # 经验数据示例与端到端脚本
+├── pyproject.toml           # 包元数据与构建配置
+├── CHANGELOG.md             # 变更日志
+├── LICENSE                  # 代码许可
+└── LICENSE-DOCS             # 文档许可
+```
+
+依赖方向单向：`cli → service → (core, io) → model`。核心算法层只处理内存中的数据结构，不读写文件、不依赖命令行，可独立测试。
+
+## 文档导航
+
+| 文档 | 内容 |
+|---|---|
+| [产品需求文档](docs/01-产品需求文档-PRD.md) | 需求背景、功能需求、验收标准、数据需求 |
+| [系统架构设计文档](docs/02-系统架构设计文档.md) | 分层架构、模块职责、关键数据结构、算法公式、依赖关系 |
+| [实施计划方案](docs/03-实施计划方案.md) | 阶段划分、任务拆解、里程碑验收、交付边界 |
+| [API 接口文档](docs/05-API接口文档.md) | 公共类与函数签名、参数、返回值、异常 |
+| [数据模型与数据字典](docs/06-数据模型与数据字典.md) | 数据结构字段、文件格式、约束 |
+| [变更日志](CHANGELOG.md) | 版本变更记录 |
+
+## 开发与测试
+
+```bash
+# 运行全部测试
+python -m pytest -q
+
+# 运行测试并查看行覆盖率
+python -m pytest -q --cov=leapgraph --cov-report=term-missing
+```
+
+当前状态：74 项测试全部通过，行覆盖率 96%（门槛 85%）。测试覆盖权重学习随数据变化、温度效应、种子复现、环去重与长度下限、数据清洗规则、序列化往返一致性、版本校验、端到端流程与命令行退出码。
+
+## 技术基线
+
+| 项 | 值 |
+|---|---|
+| 语言版本 | Python 3.15.2（最低 3.15） |
+| 运行时依赖 | 无（仅标准库） |
+| 测试依赖 | pytest 8+（可选，非运行时依赖） |
+| 构建后端 | setuptools 68+ |
+| 布局 | src 布局 |
+| 架构 | 四层单向依赖 |
+| 版本 | v0.1.0 |
+
+## 许可与署名
+
+本项目对代码与文档采用不同许可证：
+
+- **代码**：[PolyForm Noncommercial 1.0.0](LICENSE)——允许个人与非商业使用、修改与再分发，禁止商业使用；分发源码须保留 `Required Notice` 版权行。
+- **文档**：[CC BY-NC 4.0](LICENSE-DOCS)——允许非商业范围内分享与演绎，须署名，禁止用于商业目的。
+
+第三方组件（如有）保留其原有开源许可证与版权，不受上述许可约束；当前版本无第三方运行时依赖。
+
+版权署名：**xiaoyu-hue**。商业授权请联系版权所有者另行协商。
