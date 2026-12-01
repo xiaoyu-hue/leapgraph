@@ -26,6 +26,10 @@ Tokenizer = Callable[[str], Iterable[tuple[str, str]]]
 _SENTENCE_END = re.compile(r"[。！？!?；;\n]+")
 _PARAGRAPH_END = re.compile(r"\n\s*\n")
 
+# 纯数字与日期：一九二一年、七月、三日、10月1日。这类词无联想价值，
+# 且会因大量重复成为伪枢纽。
+_NUMERIC = re.compile(r"^[〇零一二三四五六七八九十百千万亿两0-9０-９]+[年月日号时分秒点]?$")
+
 # 默认保留的词性前缀：名词类、动词、形容词、成语、习用语、时间词、处所词、英文
 DEFAULT_POS_PREFIXES: tuple[str, ...] = ("n", "v", "a", "i", "l", "t", "s", "eng")
 
@@ -44,10 +48,14 @@ DEFAULT_STOPWORDS: frozenset[str] = frozenset("""
 不 没 没有 别 不要 非常 特别 十分 比较 稍微 大概 也许 可能 或许
 应该 必须 可以 能够 需要 想要 愿意
 是 有 在 会 能 要 会 做 用 说 看 讲 想 觉得 认为 知道 表示 进行
+来 去 到 上 下 里 外 中 内 前 后 出 进 回 起 开 住 掉 完
 看着 看见 听见 听说 觉得 认为 表示 发现 开始 继续 出现 成为 属于
 存在 发生 产生 意味 显得 变得 起来 出来 回来 进来 下来 上去 过去
 像 好像 仿佛 似的 似乎 一样 一般 简直 竟然 居然 果然 仍然 依然 仍旧
 总该 罢了 而已 之类 等等
+不到 不出 不能 不见 不知 不肯 不敢 不用 不要 不同 不利 不平 不幸 不足
+不该 不道 不准 不觉 不如 不成 不断 不过 不论 不管 不禁 不免
+作者 注释 编者 出处 全文 未完 待续
 现在 今天 昨天 明天 后天 前天 以后 以前 之前 之后 时候 时期
 目前 最近 当时 同时 后来 起初 最后 首先 其次
 一 二 三 四 五 六 七 八 九 十 百 千 万 亿 两 几 个 些 点 种 次
@@ -137,6 +145,8 @@ def _keep(word: str, flag: str, params: IngestParams) -> bool:
     if word in params.stopwords:
         return False
     if len(word) < params.min_length:
+        return False
+    if _NUMERIC.match(word):
         return False
     # 注入的分词器可能不产出词性，此时跳过词性过滤而非全部丢弃
     if params.use_pos and flag:

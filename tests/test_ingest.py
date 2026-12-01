@@ -180,3 +180,16 @@ class TestEdgeCases:
     def test_text_path_is_directory(self, tmp_path):
         with pytest.raises(IngestError):
             ingest_file(tmp_path, tokenizer=tok_n)
+
+    def test_numeric_and_date_filtered(self):
+        """日期与纯数字无联想价值，且会因重复成为伪枢纽。"""
+        eps = build_episodes("七月 上海 发表 一九二一年 三日", tokenizer=tok_n)
+        assert eps == [["上海", "发表"]]
+
+    def test_negative_phrases_filtered(self):
+        eps = build_episodes("不到 月亮 不能 故乡 不同", tokenizer=tok_n)
+        assert eps == [["月亮", "故乡"]]
+
+    def test_metadata_words_filtered(self):
+        eps = build_episodes("作者 注释 月亮 故乡", tokenizer=tok_n)
+        assert eps == [["月亮", "故乡"]]
