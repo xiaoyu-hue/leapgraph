@@ -25,7 +25,7 @@ class TestHelpAndVersion:
         assert main([]) == 0
         assert "usage" in capsys.readouterr().out.lower()
 
-    @pytest.mark.parametrize("cmd", ["learn", "walk", "cycles", "demo", "ingest"])
+    @pytest.mark.parametrize("cmd", ["learn", "walk", "cycles", "diffuse", "demo", "ingest"])
     def test_subcommand_help(self, cmd, capsys):
         with pytest.raises(SystemExit) as exc:
             main([cmd, "--help"])
@@ -52,6 +52,25 @@ class TestCommands:
         assert graph.exists()
         assert main(["walk", "-g", str(graph), "-s", "a", "-n", "2", "--seed", "1"]) == 0
         assert main(["cycles", "-g", str(graph)]) == 0
+
+    def test_diffuse_ranks_neighbors(self, tmp_path, capsys):
+        data = tmp_path / "ep.json"
+        data.write_text(json.dumps({"episodes": [["a", "b"], ["a", "b"], ["a", "b"]]}),
+                        encoding="utf-8")
+        graph = tmp_path / "g.json"
+        assert main(["learn", "-i", str(data), "-o", str(graph)]) == 0
+        capsys.readouterr()  # 丢弃 learn 的输出，只看 diffuse
+        assert main(["diffuse", "-g", str(graph), "-s", "a", "-k", "1"]) == 0
+        first = capsys.readouterr().out.strip().splitlines()[0]
+        assert first.startswith("1. b")
+
+    def test_diffuse_bad_seed_exit_code(self, tmp_path, capsys):
+        data = tmp_path / "ep.json"
+        data.write_text(json.dumps({"episodes": [["a", "b"]] * 3}), encoding="utf-8")
+        graph = tmp_path / "g.json"
+        assert main(["learn", "-i", str(data), "-o", str(graph)]) == 0
+        assert main(["diffuse", "-g", str(graph), "-s", "不存在"]) == 4
+        assert "扩散参数错误" in capsys.readouterr().err
 
     def test_bad_start_exit_code(self, tmp_path, capsys):
         graph = tmp_path / "g.json"

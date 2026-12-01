@@ -15,6 +15,8 @@ from pathlib import Path
 
 from leapgraph import (
     CorpusError,
+    DiffusionParameterError,
+    DiffusionParams,
     IngestError,
     IngestParams,
     LearningParams,
@@ -81,6 +83,21 @@ def build_parser() -> argparse.ArgumentParser:
     p_cycles = sub.add_parser("cycles", help="枚举图中的闭环")
     p_cycles.add_argument("-g", "--graph", required=True, help="图 JSON 文件")
     p_cycles.add_argument("--max-length", type=int, default=6, help="最大环长度，默认 6")
+
+    p_diffuse = sub.add_parser("diffuse", help="从种子扩散，输出全图相关度排序")
+    p_diffuse.add_argument("-g", "--graph", required=True, help="图 JSON 文件")
+    p_diffuse.add_argument(
+        "-s", "--seed", required=True, action="append",
+        help="种子概念，可重复指定多个",
+    )
+    p_diffuse.add_argument("-k", "--top", type=int, default=10, help="输出前 k 名，默认 10")
+    p_diffuse.add_argument(
+        "--damping", type=float, default=0.85,
+        help="阻尼系数，取值 (0,1)，越大扩散越远，默认 0.85",
+    )
+    p_diffuse.add_argument(
+        "--include-seeds", action="store_true", help="结果中包含种子本身（默认剔除）"
+    )
 
     sub.add_parser("demo", help="用内置数据跑通全流程")
 
@@ -160,6 +177,22 @@ def cmd_cycles(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_diffuse(args: argparse.Namespace) -> int:
+    lg = LeapGraph.load(args.graph)
+    result = lg.diffuse(args.seed, DiffusionParams(damping=args.damping))
+    seeds = "、".join(args.seed)
+    rank = 1
+    for node, score in result.top(args.top, exclude_seeds=not args.include_seeds):
+        print(f"{rank:>3}. {node:<12} {score:.6f}")
+        rank += 1
+    print(
+        f"\n种子：{seeds}；节点 {len(result.scores)} 个；"
+        f"迭代 {result.iterations} 轮，{'已收敛' if result.converged else '未收敛'}",
+        file=sys.stderr,
+    )
+    return 0
+
+
 def cmd_demo(args: argparse.Namespace) -> int:
     print("LeapGraph 演示（内置数据）\n")
     lg = LeapGraph.from_episodes(DEMO_EPISODES)
@@ -180,6 +213,7 @@ HANDLERS = {
     "learn": cmd_learn,
     "walk": cmd_walk,
     "cycles": cmd_cycles,
+    "diffuse": cmd_diffuse,
     "demo": cmd_demo,
     "ingest": cmd_ingest,
 }
@@ -205,6 +239,9 @@ def main(argv: list[str] | None = None) -> int:
         return 3
     except UnknownNodeError as exc:
         print(f"起点错误：{exc}", file=sys.stderr)
+        return 4
+    except DiffusionParameterError as exc:
+        print(f"扩散参数错误：{exc}", file=sys.stderr)
         return 4
     except InvalidParameterError as exc:
         print(f"参数错误：{exc}", file=sys.stderr)
