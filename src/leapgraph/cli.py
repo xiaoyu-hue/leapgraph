@@ -45,6 +45,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_learn.add_argument("-i", "--input", required=True, help="经验数据 JSON 文件")
     p_learn.add_argument("-o", "--output", required=True, help="输出图 JSON 文件")
     p_learn.add_argument("--no-smoothing", action="store_true", help="关闭加一平滑")
+    p_learn.add_argument(
+        "--min-cooccurrence", type=int, default=2,
+        help="共现次数下限，低于此值的概念对不建边，默认 2",
+    )
 
     p_walk = sub.add_parser("walk", help="从起点执行带温度的跳跃")
     p_walk.add_argument("-g", "--graph", required=True, help="图 JSON 文件")
@@ -63,7 +67,10 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def cmd_learn(args: argparse.Namespace) -> int:
-    lg = LeapGraph.from_file(args.input, LearningParams(smoothing=not args.no_smoothing))
+    lg = LeapGraph.from_file(args.input, LearningParams(
+        smoothing=not args.no_smoothing,
+        min_cooccurrence=args.min_cooccurrence,
+    ))
     lg.save(args.output)
     print(f"学习完成：{len(lg.graph.nodes)} 个节点，{len(lg.graph.edges)} 条边 → {args.output}")
     return 0

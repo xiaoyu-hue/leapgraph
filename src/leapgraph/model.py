@@ -47,10 +47,13 @@ class LearningParams:
     属性:
         smoothing: 是否启用加一平滑，避免零概率导致的无穷 PMI。
         min_weight: 权重下限，低于此值的边在生成图时丢弃。
+        min_cooccurrence: 共现次数下限，低于此次数的概念对不建边。
+            默认 2，用于过滤只同框一次的偶然搭配（v0.2 新增）。
     """
 
     smoothing: bool = True
     min_weight: float = 0.0
+    min_cooccurrence: int = 2
 
 
 @dataclass(slots=True)

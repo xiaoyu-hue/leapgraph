@@ -3,9 +3,9 @@
 > 从经验数据中学习概念关联、执行带温度的随机跳跃、并检测闭环的零依赖 Python 算法库。
 
 ![Python](https://img.shields.io/badge/Python-3.15%2B-blue)
-![版本](https://img.shields.io/badge/version-0.1.0-green)
-![测试](https://img.shields.io/badge/tests-74%20passed-brightgreen)
-![覆盖率](https://img.shields.io/badge/coverage-96%25-brightgreen)
+![版本](https://img.shields.io/badge/version-0.2.0-green)
+![测试](https://img.shields.io/badge/tests-79%20passed-brightgreen)
+![覆盖率](https://img.shields.io/badge/coverage-95%25-brightgreen)
 ![依赖](https://img.shields.io/badge/dependencies-none-brightgreen)
 ![代码许可](https://img.shields.io/badge/code-PolyForm%20NC%201.0.0-orange)
 ![文档许可](https://img.shields.io/badge/docs-CC%20BY--NC%204.0-orange)
@@ -37,7 +37,7 @@ LeapGraph 解决一个具体问题：给定一批"哪些概念曾一起出现"�
 
 ## 核心特性
 
-- **数据驱动的权重学习**：以共现统计与 PPMI（正点互信息）计算边权，支持加一平滑以避免零概率，支持权重下限过滤。
+- **数据驱动的权重学习**：以共现统计与 NPMI（归一化点互信息）计算边权，权重稳定在 [0,1]，支持加一平滑、权重下限与共现次数下限过滤；只同框一次的偶然搭配不会建边。
 - **带温度的跳跃**：以 softmax 按边权采样下一步；温度越低越接近确定性选择，越高越随机，用单一参数刻画"逻辑"与"跳跃"之间的过渡。
 - **可解释的每一步**：一次游走不仅返回路径，还记录每一步所有候选节点的采样概率与实际选择，便于解释"为什么这样跳"。
 - **闭环检测**：枚举图中的简单环（长度下限为 3，排除 A→B→A 的往返），按节点序列规范化去重，可设最大环长度。
@@ -65,20 +65,18 @@ leapgraph cycles -g graph.json --max-length 3
 `leapgraph demo` 的真实输出：
 
 ```text
-学习结果：11 个节点，15 条边
+学习结果：7 个节点，9 条边
 
 月色的邻居：
-  思念: 3.599
-  中秋: 3.599
-  烧烤: 3.599
+  思念: 1.000
+  中秋: 1.000
 
 从月色跳跃 5 步（种子 42）：
-  月色 → 中秋 → 月色 → 思念 → 月色 → 烧烤
+  月色 → 中秋 → 月色 → 思念 → 月色 → 中秋
 
-闭环：15 个
+闭环：8 个
   中秋 → 思念 → 月色 → 中秋
-  中秋 → 思念 → 烧烤 → 中秋
-  中秋 → 月色 → 烧烤 → 中秋
+  大树 → 家 → 房屋 → 大树
   ...
 ```
 
@@ -100,7 +98,7 @@ pip install -e .
 
 ```bash
 leapgraph --version
-# 预期输出：leapgraph 0.1.0
+# 预期输出：leapgraph 0.2.0
 ```
 
 `leapgraph` 命令由 `pyproject.toml` 中的 `[project.scripts]` 注册；若命令未出现在 PATH 中，可用 `python -m leapgraph.cli` 等价调用。
@@ -168,7 +166,7 @@ for cycle in cycles[:5]:
 
 | 子命令 | 作用 | 主要参数 |
 |---|---|---|
-| `learn` | 从经验数据学习并保存图 | `-i` 输入 JSON，`-o` 输出 JSON，`--no-smoothing` 关闭平滑 |
+| `learn` | 从经验数据学习并保存图 | `-i` 输入 JSON，`-o` 输出 JSON，`--no-smoothing` 关闭平滑，`--min-cooccurrence` 共现次数下限（默认 2） |
 | `walk` | 从起点执行带温度的跳跃 | `-g` 图文件，`-s` 起点，`-n` 步数，`-t` 温度，`--seed` 种子 |
 | `cycles` | 枚举图中的闭环 | `-g` 图文件，`--max-length` 最大环长度 |
 | `demo` | 用内置数据跑通全流程 | 无 |
@@ -178,18 +176,18 @@ for cycle in cycles[:5]:
 
 ```text
 $ leapgraph learn -i examples/episodes.json -o graph.json
-学习完成：15 个节点，21 条边 → graph.json
+学习完成：7 个节点，9 条边 → graph.json
 
 $ leapgraph walk -g graph.json -s 月色 -n 5 -t 1.0 --seed 42
-月色 → 思念 → 中秋 → 思念 → 中秋 → 月饼
-  第1步 月色: [中秋=0.286, 思念=0.357, 烧烤=0.357] → 选 思念
-  第2步 思念: [中秋=0.286, 月色=0.357, 烧烤=0.357] → 选 中秋
+月色 → 思念 → 中秋 → 思念 → 中秋 → 月色
+  第1步 月色: [中秋=0.432, 思念=0.568] → 选 思念
+  第2步 思念: [中秋=0.432, 月色=0.568] → 选 中秋
   ...
 
 $ leapgraph cycles -g graph.json --max-length 3
-发现 11 个闭环：
-  中秋 → 团圆 → 月饼 → 中秋
+发现 5 个闭环：
   中秋 → 思念 → 月色 → 中秋
+  大树 → 家 → 房屋 → 大树
   ...
 ```
 
@@ -200,11 +198,11 @@ $ leapgraph cycles -g graph.json --max-length 3
 | 概念 | 含义 | 对应实现 |
 |---|---|---|
 | 联想图 | 由节点（概念）与边（关联）构成的结构 | `Graph`、`Edge` |
-| 关联学习 | "一起出现"的概念之间建立更强的边 | `learning.py` 共现统计 + PPMI |
+| 关联学习 | "一起出现"的概念之间建立更强的边 | `learning.py` 共现统计 + NPMI |
 | 跳跃 | 按边权概率从当前节点走到邻居 | `walking.py` 温度采样 + 随机游走 |
 | 闭环 | 从一点出发沿边绕回自身的路径 | `cycles.py` 简单环枚举 |
 
-**权重如何学出**：统计每对概念的经验共现次数，用 PPMI 衡量关联强度——两个概念"同时出现"相对"各自出现"越出乎意料，权重越高。加一平滑保证从未共现的组合不产生无穷值；低于 `min_weight` 的边被丢弃。
+**权重如何学出**：统计每对概念的经验共现次数，用 NPMI（归一化点互信息）衡量关联强度，权重落在 [0,1]——两个概念越倾向于"绑定出现"，权重越高。相比 v0.1 的 PPMI，NPMI 修正了冷门概念对权重虚高的缺陷；共现次数低于 `min_cooccurrence`（默认 2）的偶然搭配不建边，权重低于 `min_weight` 的边被丢弃，加一平滑避免零概率。
 
 **温度如何起作用**：跳转概率正比于 `exp(边权 / 温度)` 并经 softmax 归一化。温度趋近 0 时几乎总走最强连接（确定性，近似"逻辑"）；温度升高时各邻居概率趋于均匀（随机性，近似"跳跃"）。
 
@@ -238,14 +236,19 @@ $ leapgraph cycles -g graph.json --max-length 3
     {
       "a": "中秋",
       "b": "思念",
-      "weight": 3.6686767467964168,
-      "cooccurrence": 1
+      "weight": 0.7248301433933958,
+      "cooccurrence": 3
     }
-  ]
+  ],
+  "params": {
+    "smoothing": true,
+    "min_weight": 0.0,
+    "min_cooccurrence": 2
+  }
 }
 ```
 
-`version` 为格式主版本号，加载时校验：主版本不兼容会抛出 `VersionMismatchError`（命令行退出码 3）。边以无向方式存储，`a`、`b` 顺序不影响语义。
+`version` 为格式主版本号，加载时校验：主版本不兼容会抛出 `VersionMismatchError`（命令行退出码 3）。边以无向方式存储，`a`、`b` 顺序不影响语义。`params` 记录学习配置以便复现；`min_cooccurrence` 为 v0.2 新增字段，缺失时按 v0.1 行为（下限 1）兼容读取。
 
 ## 项目结构
 
@@ -255,7 +258,7 @@ leapgraph/
 │   ├── __init__.py          # 公共 API 门面与版本号
 │   ├── model.py             # 数据层：Edge/Graph/参数/结果/异常基类
 │   ├── core/                # 核心算法层（纯函数，不碰文件）
-│   │   ├── learning.py      # 共现 + PPMI 权重学习
+│   │   ├── learning.py      # 共现 + NPMI 权重学习
 │   │   ├── walking.py       # 温度采样 + 随机游走
 │   │   └── cycles.py        # 环枚举 + 规范化去重
 │   ├── io/                  # 输入输出层
@@ -263,7 +266,7 @@ leapgraph/
 │   │   └── serialize.py     # 图 JSON 读写与版本校验
 │   ├── service.py           # 应用层：LeapGraph 门面
 │   └── cli.py               # 适配层：命令行
-├── tests/                   # 74 项单元测试
+├── tests/                   # 79 项单元测试
 ├── docs/                    # 项目文档（见"文档导航"）
 ├── examples/                # 经验数据示例与端到端脚本
 ├── pyproject.toml           # 包元数据与构建配置
@@ -295,7 +298,7 @@ python -m pytest -q
 python -m pytest -q --cov=leapgraph --cov-report=term-missing
 ```
 
-当前状态：74 项测试全部通过，行覆盖率 96%（门槛 85%）。测试覆盖权重学习随数据变化、温度效应、种子复现、环去重与长度下限、数据清洗规则、序列化往返一致性、版本校验、端到端流程与命令行退出码。
+当前状态：79 项测试全部通过，行覆盖率 95%（门槛 85%）。测试覆盖权重学习随数据变化、温度效应、种子复现、环去重与长度下限、数据清洗规则、序列化往返一致性、版本校验、端到端流程与命令行退出码，以及 v0.2 稀有词修复的专项回归断言。
 
 ## 技术基线
 
@@ -307,7 +310,7 @@ python -m pytest -q --cov=leapgraph --cov-report=term-missing
 | 构建后端 | setuptools 68+ |
 | 布局 | src 布局 |
 | 架构 | 四层单向依赖 |
-| 版本 | v0.1.0 |
+| 版本 | v0.2.0 |
 
 ## 许可与署名
 

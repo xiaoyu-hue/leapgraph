@@ -7,7 +7,7 @@
 | 版本 | v1.0 |
 | 状态 | 评审稿 |
 | 生效日期 | 2026-12-01 |
-| 适用产品版本 | LeapGraph v0.1.0 |
+| 适用产品版本 | LeapGraph v0.1.0（设计基线）；v0.2.0 含算法修订 |
 
 ## 修订历史
 
@@ -46,10 +46,12 @@ class Edge:
 class LearningParams:
     smoothing: bool = True
     min_weight: float = 0.0
+    min_cooccurrence: int = 2
 ```
 
 - `smoothing`：是否启用加一平滑，默认开启。
 - `min_weight`：权重下限，低于此值的边被丢弃，默认 0.0。
+- `min_cooccurrence`：共现次数下限，低于此值的概念对不建边，默认 2（v0.2 新增）；设为 1 可恢复 v0.1 的不过滤行为。
 
 ### 2.3 WalkParams
 

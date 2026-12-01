@@ -19,7 +19,7 @@ class TestRoundTrip:
     def test_round_trip_preserves_everything(self, tmp_path):
         """AC-05-1：节点、边、权重、共现次数、参数完全一致。"""
         g = make_graph()
-        params = LearningParams(smoothing=False, min_weight=0.1)
+        params = LearningParams(smoothing=False, min_weight=0.1, min_cooccurrence=3)
         path = tmp_path / "graph.json"
         save_graph(g, params, path)
         g2, p2 = load_graph(path)
@@ -29,6 +29,7 @@ class TestRoundTrip:
         assert g2.cooccurrence("甲", "乙") == g.cooccurrence("甲", "乙")
         assert p2.smoothing == params.smoothing
         assert p2.min_weight == params.min_weight
+        assert p2.min_cooccurrence == params.min_cooccurrence
         assert g2.to_edges() == g.to_edges()
 
     def test_version_field_present(self, tmp_path):

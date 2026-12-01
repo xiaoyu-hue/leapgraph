@@ -1,13 +1,21 @@
-"""关联权重学习：从经验数据统计共现，计算 PPMI 权重生成无向图。
+"""关联权重学习：从经验片段统计共现，计算 NPMI 权重生成无向图。
 
 本模块只依赖数据层 model.py，不接触文件与命令行。权重完全由输入数据决定，
 代码中不含任何写死的"某概念与某概念相关"规则。
 
-算法依据架构文档 4.2 节：
-    P(a,b) = cooc(a,b) / N_episodes
-    P(a)   = count(a) / N_total
-    PMI(a,b) = log( P(a,b) / (P(a) * P(b)) )
-    负值截断为 0（PPMI），权重为 0 的边丢弃。
+算法依据：
+    设 N 为经验片段数，cnt(a) 为含 a 的片段数，cooc(a,b) 为 a、b 同框的片段数。
+    P(a)   = (cnt(a) + s) / (N + s)
+    P(a,b) = (cooc(a,b) + s) / (N + s)
+    PMI(a,b)  = log( P(a,b) / (P(a) * P(b)) )
+    NPMI(a,b) = PMI(a,b) / ( -log P(a,b) )
+    NPMI 把权重压到 [-1, 1]，负值截断为 0；cooc 低于 min_cooccurrence 的概念对不建边。
+
+v0.2 变更（修复 PPMI 稀有词虚高缺陷）：
+    - v0.1 用 PPMI 且边缘概率按标签总数归一、联合概率按片段数归一，
+      两个概率空间不一致，导致只同框一次的冷门对反而权重最高。
+    - v0.2 改用 NPMI，边缘与联合概率统一按片段数归一，并加共现次数下限，
+      使权重与共现强度正相关。经真实诗词数据验证（见 07-真实数据验证报告）。
 """
 
 from __future__ import annotations
@@ -26,14 +34,15 @@ def learn_weights(
 
     参数:
         episodes: 经验片段列表，每个片段是概念标签列表。
-        params: 学习参数（是否平滑、权重下限）。
+        params: 学习参数（平滑、权重下限、共现次数下限）。
 
     返回:
-        Graph: 每条边带权重与共现次数；无共现的概念对不产生边。
+        Graph: 每条边带权重与共现次数；无共现或共现不足的概念对不产生边。
 
     说明:
-        加一平滑开启时，共现计数与边缘计数均加 1，避免零概率与除零。
-        得到的 PMI 为负时截断为 0（PPMI）；权重低于 min_weight 的边丢弃。
+        min_cooccurrence 在统计阶段生效：同框次数低于该值的概念对直接跳过，
+        不参与后续计算。加一平滑作用于概率估计，避免零概率。
+        NPMI 归一化分母为 -log P(a,b)；当 P(a,b)=1 该值趋零，退化为使用 PMI。
     """
     # 步骤 1-2：统计边缘计数与共现计数
     concept_count: Counter[str] = Counter()
@@ -55,31 +64,30 @@ def learn_weights(
                     a, b = b, a
                 cooc_count[(a, b)] += 1
 
-    n_total = sum(concept_count.values())
     graph = Graph()
-
-    if n_episodes == 0 or n_total == 0:
+    if n_episodes == 0:
         return graph
 
-    # 预计算边缘概率，平滑时分子加 1
     smooth = 1.0 if params.smoothing else 0.0
-    vocab = len(concept_count)
-    # 平滑分母：总出现次数 + 词表大小（拉普拉斯平滑）
-    p_a = {
-        c: (cnt + smooth) / (n_total + smooth * vocab)
-        for c, cnt in concept_count.items()
-    }
+    denom = n_episodes + smooth
+
+    # 边缘概率：按片段数归一（与联合概率同一空间）
+    p_a = {c: (cnt + smooth) / denom for c, cnt in concept_count.items()}
 
     for (a, b), cooc in cooc_count.items():
-        # 联合概率：共现次数 / 片段数；平滑时分子加 1
-        smooth_joint = smooth
-        p_ab = (cooc + smooth_joint) / (n_episodes + smooth_joint)
-        denom = p_a[a] * p_a[b]
-        if denom <= 0:
+        if cooc < params.min_cooccurrence:
             continue
-        pmi = math.log(p_ab / denom)
-        # 负 PMI 截断为 0
-        weight = max(0.0, pmi)
+        p_ab = (cooc + smooth) / denom
+        joint = p_a[a] * p_a[b]
+        if joint <= 0:
+            continue
+        pmi = math.log(p_ab / joint)
+        neg_log = -math.log(p_ab)
+        # P(a,b)=1 表示两概念在所有片段中完全绑定（此时 p_a=p_b=1，PMI=0），
+        # 是最强关联：NPMI 分母趋零，直接给上界 1.0，而非误判为 0 丢弃。
+        weight = 1.0 if neg_log <= 1e-12 else max(0.0, pmi / neg_log)
+        # 浮点误差可能使 NPMI 略超 1（如 1.0000000000000009），clamp 到理论值域
+        weight = min(1.0, weight)
         if not math.isfinite(weight) or weight <= params.min_weight:
             continue
         graph.add_edge(a, b, weight, cooc)

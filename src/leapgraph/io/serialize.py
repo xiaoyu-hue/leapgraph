@@ -5,8 +5,9 @@
       "version": "0.1",
       "nodes": [...],
       "edges": [{"a": ..., "b": ..., "weight": ..., "cooccurrence": ...}],
-      "params": {"smoothing": ..., "min_weight": ...}
+      "params": {"smoothing": ..., "min_weight": ..., "min_cooccurrence": ...}
     }
+    min_cooccurrence 为 v0.2 新增字段；旧文件缺此字段时按 1 兼容（v0.1 行为）。
 """
 
 from __future__ import annotations
@@ -46,6 +47,7 @@ def save_graph(graph: Graph, params: LearningParams, path: str | Path) -> None:
         "params": {
             "smoothing": params.smoothing,
             "min_weight": params.min_weight,
+            "min_cooccurrence": params.min_cooccurrence,
         },
     }
     p = Path(path)
@@ -89,5 +91,7 @@ def load_graph(path: str | Path) -> tuple[Graph, LearningParams]:
     params = LearningParams(
         smoothing=bool(params_data.get("smoothing", True)),
         min_weight=float(params_data.get("min_weight", 0.0)),
+        # v0.1 文件无此字段；其旧行为等价于不过滤（下限 1）
+        min_cooccurrence=int(params_data.get("min_cooccurrence", 1)),
     )
     return graph, params
