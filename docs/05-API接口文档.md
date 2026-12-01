@@ -7,13 +7,14 @@
 | 版本 | v1.0 |
 | 状态 | 评审稿 |
 | 生效日期 | 2026-12-01 |
-| 适用产品版本 | LeapGraph v0.1.0（设计基线）；v0.2.0 算法修订；v0.3.0 文本摄入 |
+| 适用产品版本 | LeapGraph v0.1.0（设计基线）；v0.2.0 算法修订；v0.3.0 文本摄入；v0.4.0 扩散排序 |
 
 ## 修订历史
 
 | 版本 | 日期 | 修订人 | 说明 |
 |---|---|---|---|
 | v1.0 | 2026-12-01 | 架构负责人 | 首版，覆盖 Python API 与命令行 |
+| v1.1 | 2026-12-02 | 架构负责人 | 对应 0.4.0：新增 DiffusionParams、DiffusionResult、`diffuse` 方法与命令 |
 
 ## 1. 接口概览
 
@@ -108,6 +109,44 @@ class IngestParams:
 - `stopwords`：停用词集合，与内置表合并后生效。
 - `userdict`：jieba 自定义词典路径，每行 `词 [词频] [词性]`；仅默认分词器使用。
 
+### 2.6 DiffusionParams（v0.4.0 新增）
+
+```python
+@dataclass
+class DiffusionParams:
+    damping: float = 0.85
+    tol: float = 1e-10
+    max_iter: int = 200
+```
+
+- `damping`：阻尼系数，即每轮沿边继续扩散的概率，取值须在 (0, 1) 内。越小越贴近种子，越大越向全图铺开。
+- `tol`：收敛阈值，相邻两轮分数的一范数差小于该值即停止迭代。
+- `max_iter`：最大迭代轮数，防止不收敛时死循环。
+
+### 2.7 DiffusionResult（v0.4.0 新增）
+
+```python
+@dataclass(frozen=True)
+class DiffusionResult:
+    seeds: tuple[str, ...]
+    scores: dict[str, float]
+    ranking: tuple[str, ...]
+    iterations: int
+    converged: bool
+
+    def top(self, k: int, exclude_seeds: bool = True) -> tuple[tuple[str, float], ...]: ...
+```
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `seeds` | `tuple[str, ...]` | 种子节点，分数质量由这些节点注入 |
+| `scores` | `dict[str, float]` | 全部节点的相关度分数，总和为 1 |
+| `ranking` | `tuple[str, ...]` | 按分数降序排列；同分按名称升序，保证确定性 |
+| `iterations` | `int` | 实际迭代轮数 |
+| `converged` | `bool` | 是否在 `max_iter` 内达到 `tol` |
+
+`top(k, exclude_seeds=True)` 返回前 k 名 `(节点, 分数)`。默认剔除种子——种子恒为第一名，不参与命中统计。
+
 ## 3. Python API
 
 ### 3.1 导入方式
@@ -117,7 +156,7 @@ import leapgraph
 from leapgraph import LeapGraph, LearningParams, WalkParams
 ```
 
-`leapgraph.__all__` 包含：`LeapGraph`、`Edge`、`Graph`、`LeapGraphError`、`LearningParams`、`WalkParams`、`WalkResult`、`WalkStep`、`UnknownNodeError`、`CorpusError`、`VersionMismatchError`、`learn_weights`、`random_walk`、`find_cycles`。
+`leapgraph.__all__` 包含：`LeapGraph`、`Edge`、`Graph`、`LeapGraphError`、`LearningParams`、`WalkParams`、`WalkResult`、`WalkStep`、`DiffusionParams`、`DiffusionResult`、`DiffusionParameterError`、`UnknownNodeError`、`CorpusError`、`VersionMismatchError`、`IngestError`、`IngestParams`、`learn_weights`、`random_walk`、`diffuse`、`find_cycles`、`build_episodes`、`ingest_file`。
 
 ### 3.2 LeapGraph 类
 
@@ -171,6 +210,39 @@ result = lg.walk("天空", WalkParams(temperature=0.5, steps=5, seed=42))
 print(result.path)
 ```
 
+#### diffuse（v0.4.0 新增）
+
+```python
+def diffuse(
+    self,
+    seeds: str | list[str],
+    params: DiffusionParams | None = None,
+) -> DiffusionResult
+```
+
+从种子出发做个性化 PageRank，返回全图相关度排序。
+
+- 参数 `seeds`：单个种子，或种子列表；多种子时质量均分。
+- 参数 `params`：扩散参数，省略时用默认值（阻尼 0.85）。
+- 返回：`DiffusionResult`，含分数、排序、迭代轮数与收敛标记。
+- 异常：种子为空、种子不在图中、阻尼越界或迭代参数非法时抛 `DiffusionParameterError`。
+
+与 `walk()` 的区别：`walk()` 给出一条有长度上限的采样路径；`diffuse()` 给出全图每个节点的分数与稳定排名。要做"最相关的 10 个概念"，用 `diffuse()`。
+
+示例：
+
+```python
+from leapgraph import DiffusionParams
+
+result = lg.diffuse("月色", DiffusionParams(damping=0.85))
+for node, score in result.top(5):
+    print(f"{node}: {score:.6f}")
+
+# 多种子
+result = lg.diffuse(["月色", "思念"])
+print(result.ranking[:10])
+```
+
 #### cycles
 
 ```python
@@ -222,6 +294,12 @@ def find_cycles(
     graph: Graph,
     max_length: int = 6,
 ) -> list[tuple[str, ...]]
+
+def diffuse(
+    graph: Graph,
+    seeds: str | Iterable[str],
+    params: DiffusionParams | None = None,
+) -> DiffusionResult
 ```
 
 ### 3.4 I/O 函数
@@ -292,7 +370,22 @@ leapgraph walk -g graph.json -s 天空 -n 5 -t 0.5 --seed 42
 leapgraph cycles -g graph.json --max-length 6
 ```
 
-### 4.5 demo
+### 4.5 diffuse（v0.4.0 新增）
+
+从种子扩散，输出全图相关度排名。
+
+```bash
+leapgraph diffuse -g graph.json -s 月色 [-s 思念] [-k 10] [--damping 0.85] [--include-seeds]
+```
+
+- `-s/--seed`：种子概念，必须指定；重复给出即为多种子扩散，质量均分。
+- `-k/--top`：输出前 k 名，默认 10。
+- `--damping`：阻尼系数，取值 (0,1)，默认 0.85。
+- `--include-seeds`：结果中包含种子本身，默认剔除。
+- 排名输出到 stdout，简要统计（节点数、迭代轮数、是否收敛）输出到 stderr。
+- 种子为空或不在图中时返回退出码 4。
+
+### 4.6 demo
 
 ```bash
 leapgraph demo
@@ -300,7 +393,7 @@ leapgraph demo
 
 使用内置示例数据依次执行学习、跳跃、闭环检测并打印结果，不需要外部文件。
 
-### 4.6 ingest（v0.3.0 新增）
+### 4.7 ingest（v0.3.0 新增）
 
 从纯文本提取概念片段。
 
@@ -328,6 +421,7 @@ leapgraph ingest -i notes.txt -o episodes.json \
 | `VersionMismatchError` | 图文件版本不兼容 | 主版本号不匹配 |
 | `UnknownNodeError` | 起点不存在 | `walk` 传入未知节点 |
 | `InvalidParameterError` | 参数取值非法 | 温度 ≤ 0、步数非正 |
+| `DiffusionParameterError` | 扩散参数非法 | 种子为空或不在图中、阻尼不在 (0,1)、`max_iter` < 1 |
 
 异常类均继承自 `LeapGraphError`（继承自 `Exception`），便于统一捕获。
 
@@ -338,6 +432,8 @@ leapgraph ingest -i notes.txt -o episodes.json \
 | 0 | 成功 |
 | 1 | 运行时错误 |
 | 2 | 参数或输入错误 |
+| 3 | 图文件版本不兼容 |
+| 4 | 起点或种子不存在 |
 
 ## 7. 完整示例
 

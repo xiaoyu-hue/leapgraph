@@ -23,7 +23,7 @@ from leapgraph.io.corpus import CorpusError
 from leapgraph.io.ingest import IngestError, IngestParams, build_episodes, ingest_file
 from leapgraph.io.serialize import VersionMismatchError
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 
 __all__ = [
     "DiffusionParams",
