@@ -3,9 +3,9 @@
 > 从经验数据中学习概念关联、执行带温度的随机跳跃、并检测闭环的零依赖 Python 算法库。
 
 ![Python](https://img.shields.io/badge/Python-3.15%2B-blue)
-![版本](https://img.shields.io/badge/version-0.2.0-green)
-![测试](https://img.shields.io/badge/tests-79%20passed-brightgreen)
-![覆盖率](https://img.shields.io/badge/coverage-95%25-brightgreen)
+![版本](https://img.shields.io/badge/version-0.3.0-green)
+![测试](https://img.shields.io/badge/tests-113%20passed-brightgreen)
+![覆盖率](https://img.shields.io/badge/coverage-96%25-brightgreen)
 ![依赖](https://img.shields.io/badge/dependencies-none-brightgreen)
 ![代码许可](https://img.shields.io/badge/code-PolyForm%20NC%201.0.0-orange)
 ![文档许可](https://img.shields.io/badge/docs-CC%20BY--NC%204.0-orange)
@@ -25,6 +25,7 @@
 - [文档导航](#文档导航)
 - [开发与测试](#开发与测试)
 - [技术基线](#技术基线)
+- [已知限制](#已知限制)
 - [许可与署名](#许可与署名)
 
 ## 项目简介
@@ -37,6 +38,7 @@ LeapGraph 解决一个具体问题：给定一批"哪些概念曾一起出现"�
 
 ## 核心特性
 
+- **文本摄入**：`ingest` 子命令把纯文本切成概念片段——按句或按段切分、jieba 词性分词、停用词与词性双过滤、片段内去重，输出可直接交给 `learn` 的经验数据。分词器可替换，核心库仍保持零依赖。
 - **数据驱动的权重学习**：以共现统计与 NPMI（归一化点互信息）计算边权，权重稳定在 [0,1]，支持加一平滑、权重下限与共现次数下限过滤；只同框一次的偶然搭配不会建边。
 - **带温度的跳跃**：以 softmax 按边权采样下一步；温度越低越接近确定性选择，越高越随机，用单一参数刻画"逻辑"与"跳跃"之间的过渡。
 - **可解释的每一步**：一次游走不仅返回路径，还记录每一步所有候选节点的采样概率与实际选择，便于解释"为什么这样跳"。
@@ -50,16 +52,25 @@ LeapGraph 解决一个具体问题：给定一批"哪些概念曾一起出现"�
 三步跑通完整流程（需 Python 3.15 及以上）：
 
 ```bash
-# 1. 安装
-pip install -e .
+# 1. 安装（要从纯文本摄入概念时加 [ingest]）
+pip install -e ".[ingest]"
 
 # 2. 用内置数据看一遍全流程（学习 → 邻居 → 跳跃 → 闭环）
 leapgraph demo
 
-# 3. 用自己的数据：从经验数据学出图
-leapgraph learn -i examples/episodes.json -o graph.json
+# 3. 从自己的文本提取概念片段（需 [ingest]）
+leapgraph ingest -i 我的笔记.txt -o episodes.json
+
+# 4. 学习成图，再跳跃与查环
+leapgraph learn -i episodes.json -o graph.json
 leapgraph walk  -g graph.json -s 月色 -n 5 -t 1.0 --seed 42
 leapgraph cycles -g graph.json --max-length 3
+```
+
+也可以直接从已有的经验数据开始（跳过第 3 步）：
+
+```bash
+leapgraph learn -i examples/episodes.json -o graph.json
 ```
 
 `leapgraph demo` 的真实输出：
@@ -85,7 +96,7 @@ leapgraph cycles -g graph.json --max-length 3
 ### 环境要求
 
 - Python 3.15 或更高版本（`requires-python = ">=3.15"`；低于该版本将被安装器拒绝）。
-- 无第三方运行时依赖。
+- 无第三方运行时依赖（核心库仅标准库；文本摄入需可选的 jieba）。
 
 ### 从源码安装
 
@@ -98,10 +109,20 @@ pip install -e .
 
 ```bash
 leapgraph --version
-# 预期输出：leapgraph 0.2.0
+# 预期输出：leapgraph 0.3.0
 ```
 
 `leapgraph` 命令由 `pyproject.toml` 中的 `[project.scripts]` 注册；若命令未出现在 PATH 中，可用 `python -m leapgraph.cli` 等价调用。
+
+### 安装文本摄入依赖（可选）
+
+从纯文本提取概念需要中文分词：
+
+```bash
+pip install -e ".[ingest]"
+```
+
+不装也能用全部核心能力——`ingest` 之外的子命令与 Python API 都不依赖任何第三方包；调用 `ingest` 时会提示安装方式而不是抛导入错误。
 
 ### 安装测试依赖（可选）
 
@@ -166,11 +187,39 @@ for cycle in cycles[:5]:
 
 | 子命令 | 作用 | 主要参数 |
 |---|---|---|
+| `ingest` | 从纯文本提取概念片段 | `-i` 输入文本，`-o` 输出 JSON，`--unit` 切分单位（sentence/paragraph），`--no-pos` 关闭词性过滤，`--min-length` 词长下限，`--max-terms` 单片段词数上限，`--stopwords` 追加停用词，`--userdict` 自定义词典 |
 | `learn` | 从经验数据学习并保存图 | `-i` 输入 JSON，`-o` 输出 JSON，`--no-smoothing` 关闭平滑，`--min-cooccurrence` 共现次数下限（默认 2） |
 | `walk` | 从起点执行带温度的跳跃 | `-g` 图文件，`-s` 起点，`-n` 步数，`-t` 温度，`--seed` 种子 |
 | `cycles` | 枚举图中的闭环 | `-g` 图文件，`--max-length` 最大环长度 |
 | `demo` | 用内置数据跑通全流程 | 无 |
 | `--version` | 打印版本号 | 无 |
+
+从真实文本摄入的真实输出（918 字现代散文，句为单位）：
+
+```text
+$ leapgraph ingest -i 我的笔记.txt -o episodes.json
+提取完成：42 个片段，184 个概念 → episodes.json
+```
+
+生成的 `episodes.json` 节选：
+
+```json
+{
+  "episodes": [
+    ["故乡", "秋天", "稻田", "金黄", "母亲", "院子", "玉米"],
+    ["月亮", "院子", "爷爷", "竹椅", "槐树", "故事"]
+  ],
+  "meta": {
+    "source": "我的笔记.txt",
+    "unit": "sentence",
+    "use_pos": true,
+    "episode_count": 42,
+    "concept_count": 184
+  }
+}
+```
+
+`meta` 只用于自查，`learn` 只读 `episodes`。分词与过滤规则见[核心概念](#核心概念)与 `IngestParams` 的参数说明。
 
 用 `examples/episodes.json` 的真实输出：
 
@@ -197,6 +246,7 @@ $ leapgraph cycles -g graph.json --max-length 3
 
 | 概念 | 含义 | 对应实现 |
 |---|---|---|
+| 文本摄入 | 把纯文本切成概念片段，是 `learn` 的上游 | `ingest.py` 切分 + 分词 + 过滤 |
 | 联想图 | 由节点（概念）与边（关联）构成的结构 | `Graph`、`Edge` |
 | 关联学习 | "一起出现"的概念之间建立更强的边 | `learning.py` 共现统计 + NPMI |
 | 跳跃 | 按边权概率从当前节点走到邻居 | `walking.py` 温度采样 + 随机游走 |
@@ -207,6 +257,8 @@ $ leapgraph cycles -g graph.json --max-length 3
 **温度如何起作用**：跳转概率正比于 `exp(边权 / 温度)` 并经 softmax 归一化。温度趋近 0 时几乎总走最强连接（确定性，近似"逻辑"）；温度升高时各邻居概率趋于均匀（随机性，近似"跳跃"）。
 
 **闭环如何去重**：同一组节点构成环，无论从哪个节点起、顺时针还是逆时针，都归一化为同一个规范序列，只计一次。长度小于 3 的往返（A→B→A）不计为环。
+
+**概念如何提取**：文本先按句或按段切开，每段交给 jieba 做词性分词，再依次过三道筛——停用词表（代词、助词、连词与泛化动词）、词性白名单（名词、动词、形容词、成语、时间词、处所词、英文）、片内去重。过滤后不足两个概念的片段直接丢弃，因为单个概念产生不了任何共现。三个环节都可配置：`--stopwords` 追加领域停用词，`--userdict` 补充领域术语，`--no-pos` 关闭词性过滤。
 
 ## 数据格式
 
@@ -263,10 +315,11 @@ leapgraph/
 │   │   └── cycles.py        # 环枚举 + 规范化去重
 │   ├── io/                  # 输入输出层
 │   │   ├── corpus.py        # 经验数据加载与清洗
+│   │   ├── ingest.py        # 文本摄入：切分、分词、过滤、去重
 │   │   └── serialize.py     # 图 JSON 读写与版本校验
 │   ├── service.py           # 应用层：LeapGraph 门面
 │   └── cli.py               # 适配层：命令行
-├── tests/                   # 79 项单元测试
+├── tests/                   # 113 项单元测试
 ├── docs/                    # 项目文档（见"文档导航"）
 ├── examples/                # 经验数据示例与端到端脚本
 ├── pyproject.toml           # 包元数据与构建配置
@@ -298,19 +351,28 @@ python -m pytest -q
 python -m pytest -q --cov=leapgraph --cov-report=term-missing
 ```
 
-当前状态：79 项测试全部通过，行覆盖率 95%（门槛 85%）。测试覆盖权重学习随数据变化、温度效应、种子复现、环去重与长度下限、数据清洗规则、序列化往返一致性、版本校验、端到端流程与命令行退出码，以及 v0.2 稀有词修复的专项回归断言。
+当前状态：113 项测试全部通过，行覆盖率 96%（门槛 85%）。测试覆盖权重学习随数据变化、温度效应、种子复现、环去重与长度下限、数据清洗规则、序列化往返一致性、版本校验、端到端流程与命令行退出码、v0.2 稀有词修复的专项回归断言，以及文本摄入的切分、过滤、去重、窗口与文件编码。摄入测试通过注入假分词器运行，未安装 jieba 时只跳过真实分词那两项。
 
 ## 技术基线
 
 | 项 | 值 |
 |---|---|
 | 语言版本 | Python 3.15.2（最低 3.15） |
-| 运行时依赖 | 无（仅标准库） |
-| 测试依赖 | pytest 8+（可选，非运行时依赖） |
+| 运行时依赖 | 无（仅标准库）；文本摄入需可选依赖 jieba |
+| 测试依赖 | pytest 8+、jieba 0.42+（可选，非运行时依赖） |
 | 构建后端 | setuptools 68+ |
 | 布局 | src 布局 |
 | 架构 | 四层单向依赖 |
-| 版本 | v0.2.0 |
+| 版本 | v0.3.0 |
+
+## 已知限制
+
+这些是当前实现真实的边界，不是待办清单里的猜测：
+
+- **语料规模门槛**：每对概念至少共现两次才建边。实测 918 字的散文只能学出 12–17 条边，图太稀，跳跃会在两三个节点间往返。要得到有探索价值的图，语料至少在万字量级（相当于一个人的笔记库），而不是单篇文章。
+- **概念提取有噪声**：停用词与词性过滤压不住所有泛化词。领域材料建议用 `--stopwords` 补停用词、用 `--userdict` 补术语，否则"看着""像"这类词会占据图的中心。
+- **分词对古文不友好**：jieba 的词典面向现代汉语，"小桥流水"会被合并成一个地名。处理诗词或文言需自建词典。
+- **跳跃的局部性**：游走按边权采样，没有"避免重复访问"的机制，在稠密三角上容易打转。这是算法当前形态的固有行为。
 
 ## 许可与署名
 

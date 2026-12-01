@@ -1,0 +1,182 @@
+"""ingest.py 单元测试：切分、过滤、去重、窗口、文件读取。
+
+主体测试注入假分词器，不依赖 jieba；末尾单独一组验证 jieba 真实行为，
+未安装时自动跳过，保证 CI 在最小依赖下也能跑全绿。
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from leapgraph.io.ingest import (
+    IngestError,
+    IngestParams,
+    build_episodes,
+    ingest_file,
+    load_stopwords,
+    split_units,
+)
+
+
+def tok_n(text: str):
+    """按空白切词、词性统一为名词的假分词器。"""
+    return [(w, "n") for w in text.split()]
+
+
+def tok_with_grammar(text: str):
+    """把以 ``#`` 开头的词标为助词，用于验证词性过滤。"""
+    out = []
+    for w in text.split():
+        if w.startswith("#"):
+            out.append((w[1:], "u"))
+        else:
+            out.append((w, "n"))
+    return out
+
+
+class TestSplitUnits:
+    def test_sentence_split(self):
+        assert split_units("甲。乙！丙？", "sentence") == ["甲", "乙", "丙"]
+
+    def test_sentence_split_on_newline(self):
+        assert split_units("甲\n乙", "sentence") == ["甲", "乙"]
+
+    def test_paragraph_split(self):
+        assert split_units("甲\n\n乙", "paragraph") == ["甲", "乙"]
+
+    def test_blank_units_dropped(self):
+        assert split_units("甲。。。乙", "sentence") == ["甲", "乙"]
+
+    def test_unknown_unit_raises(self):
+        with pytest.raises(IngestError):
+            split_units("甲。乙", "chapter")
+
+
+class TestBuildEpisodes:
+    def test_basic_conversion(self):
+        eps = build_episodes("月亮 故乡 月亮", tokenizer=tok_n)
+        assert eps == [["月亮", "故乡"]]
+
+    def test_dedup_within_episode(self):
+        eps = build_episodes("甲 乙 甲 乙 甲", tokenizer=tok_n)
+        assert eps == [["甲", "乙"]]
+
+    def test_stopwords_filtered(self):
+        eps = build_episodes("的 月亮 故乡", tokenizer=tok_n)
+        assert eps == [["月亮", "故乡"]]
+
+    def test_pos_filter_drops_particles(self):
+        eps = build_episodes("月亮 #的 故乡", tokenizer=tok_with_grammar)
+        assert eps == [["月亮", "故乡"]]
+
+    def test_pos_filter_disabled(self):
+        params = IngestParams(use_pos=False)
+        eps = build_episodes("月亮 #的 故乡", params, tokenizer=tok_with_grammar)
+        # 关闭词性过滤后"的"仍在停用词表里，因此被停用词挡住
+        assert "的" not in [w for e in eps for w in e]
+        assert "月亮" in eps[0]
+
+    def test_min_length_filters_single_char(self):
+        params = IngestParams(min_length=2)
+        eps = build_episodes("月 月亮 故乡", params, tokenizer=tok_n)
+        assert eps == [["月亮", "故乡"]]
+
+    def test_single_term_episode_dropped(self):
+        eps = build_episodes("月亮。的。故乡 月亮 故乡", tokenizer=tok_n)
+        assert eps == [["故乡", "月亮"]]
+
+    def test_empty_text(self):
+        assert build_episodes("", tokenizer=tok_n) == []
+
+    def test_all_stopwords_yields_nothing(self):
+        assert build_episodes("的 了 是", tokenizer=tok_n) == []
+
+    def test_custom_stopwords_extend_default(self):
+        params = IngestParams(stopwords=IngestParams().stopwords | {"月亮"})
+        eps = build_episodes("月亮 故乡 酒", params, tokenizer=tok_n)
+        assert eps == [["故乡", "酒"]]
+
+    def test_max_terms_windows_with_overlap(self):
+        terms = " ".join(f"词{i}" for i in range(10))
+        eps = build_episodes(terms, IngestParams(max_terms=4), tokenizer=tok_n)
+        assert len(eps) > 1
+        assert all(len(e) <= 4 for e in eps)
+        # 相邻窗口共享词汇，验证重叠生效
+        assert set(eps[0]) & set(eps[1])
+
+    def test_max_terms_disabled_keeps_single_episode(self):
+        terms = " ".join(f"词{i}" for i in range(10))
+        eps = build_episodes(terms, IngestParams(max_terms=0), tokenizer=tok_n)
+        assert len(eps) == 1
+        assert len(eps[0]) == 10
+
+    def test_tokenizer_without_pos_skips_pos_filter(self):
+        # 词性为空串时分词器不提供词性信息，应保留而非全部丢弃
+        eps = build_episodes("月亮 故乡", tokenizer=lambda t: [(w, "") for w in t.split()])
+        assert eps == [["月亮", "故乡"]]
+
+
+class TestFileIO:
+    def test_load_stopwords(self, tmp_path):
+        p = tmp_path / "stop.txt"
+        p.write_text("# 注释\n月亮\n\n故乡\n", encoding="utf-8")
+        assert load_stopwords(p) == frozenset({"月亮", "故乡"})
+
+    def test_load_stopwords_missing(self, tmp_path):
+        with pytest.raises(IngestError):
+            load_stopwords(tmp_path / "nope.txt")
+
+    def test_ingest_file(self, tmp_path):
+        p = tmp_path / "a.txt"
+        p.write_text("月亮 故乡。月亮 酒 故乡。", encoding="utf-8")
+        eps = ingest_file(p, tokenizer=tok_n)
+        assert eps == [["月亮", "故乡"], ["月亮", "酒", "故乡"]]
+
+    def test_ingest_file_missing(self, tmp_path):
+        with pytest.raises(IngestError):
+            ingest_file(tmp_path / "nope.txt", tokenizer=tok_n)
+
+    def test_ingest_file_not_utf8(self, tmp_path):
+        p = tmp_path / "gbk.txt"
+        p.write_bytes("月亮故乡".encode("gbk"))
+        with pytest.raises(IngestError):
+            ingest_file(p, tokenizer=tok_n)
+
+
+class TestJiebaIntegration:
+    """真实分词器行为。未安装 jieba 时跳过。"""
+
+    def test_extracts_nouns_and_drops_particles(self):
+        pytest.importorskip("jieba")
+        eps = build_episodes("窗外的月亮很亮，我想起了遥远的故乡。")
+        flat = [w for e in eps for w in e]
+        assert "月亮" in flat
+        assert "故乡" in flat
+        assert "的" not in flat
+        assert "了" not in flat
+
+    def test_output_feeds_learning(self):
+        pytest.importorskip("jieba")
+        from leapgraph.core.learning import learn_weights
+        from leapgraph.model import LearningParams
+
+        text = "月亮 故乡。" * 3
+        eps = build_episodes(text)
+        g = learn_weights(eps, LearningParams())
+        assert g.weight("月亮", "故乡") is not None
+
+
+class TestEdgeCases:
+    def test_blank_tokens_dropped(self):
+        def tok(text):
+            return [("", "n"), ("  ", "n"), ("月亮", "n"), ("故乡", "n")]
+
+        assert build_episodes("x", tokenizer=tok) == [["月亮", "故乡"]]
+
+    def test_stopwords_path_is_directory(self, tmp_path):
+        with pytest.raises(IngestError):
+            load_stopwords(tmp_path)
+
+    def test_text_path_is_directory(self, tmp_path):
+        with pytest.raises(IngestError):
+            ingest_file(tmp_path, tokenizer=tok_n)

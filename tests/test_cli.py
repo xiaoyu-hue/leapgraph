@@ -4,6 +4,7 @@ import json
 
 import pytest
 
+from leapgraph import __version__
 from leapgraph.cli import main
 
 
@@ -18,13 +19,13 @@ class TestHelpAndVersion:
         with pytest.raises(SystemExit) as exc:
             main(["--version"])
         assert exc.value.code == 0
-        assert "0.2.0" in capsys.readouterr().out
+        assert __version__ in capsys.readouterr().out
 
     def test_no_command_prints_help(self, capsys):
         assert main([]) == 0
         assert "usage" in capsys.readouterr().out.lower()
 
-    @pytest.mark.parametrize("cmd", ["learn", "walk", "cycles", "demo"])
+    @pytest.mark.parametrize("cmd", ["learn", "walk", "cycles", "demo", "ingest"])
     def test_subcommand_help(self, cmd, capsys):
         with pytest.raises(SystemExit) as exc:
             main([cmd, "--help"])
@@ -73,3 +74,51 @@ class TestCommands:
         code = main(["cycles", "-g", str(graph)])
         assert code == 3
         assert "版本错误" in capsys.readouterr().err
+
+
+class TestIngest:
+    def test_ingest_produces_episodes(self, tmp_path, capsys):
+        pytest.importorskip("jieba")
+        src = tmp_path / "a.txt"
+        src.write_text("窗外的月亮很亮，我想起了遥远的故乡。\n月光洒在老屋上。", encoding="utf-8")
+        out = tmp_path / "ep.json"
+        assert main(["ingest", "-i", str(src), "-o", str(out)]) == 0
+        payload = json.loads(out.read_text(encoding="utf-8"))
+        assert payload["episodes"]
+        flat = [w for e in payload["episodes"] for w in e]
+        assert "月亮" in flat
+        assert payload["meta"]["episode_count"] == len(payload["episodes"])
+
+    def test_ingest_output_feeds_learn(self, tmp_path, capsys):
+        pytest.importorskip("jieba")
+        src = tmp_path / "a.txt"
+        src.write_text("月亮 故乡 月亮 故乡。月亮 故乡 月亮 故乡。" * 3, encoding="utf-8")
+        ep = tmp_path / "ep.json"
+        graph = tmp_path / "g.json"
+        assert main(["ingest", "-i", str(src), "-o", str(ep)]) == 0
+        assert main(["learn", "-i", str(ep), "-o", str(graph)]) == 0
+        assert graph.exists()
+
+    def test_ingest_empty_result_exit_code(self, tmp_path, capsys):
+        pytest.importorskip("jieba")
+        src = tmp_path / "a.txt"
+        src.write_text("的。了。是。", encoding="utf-8")
+        code = main(["ingest", "-i", str(src), "-o", str(tmp_path / "ep.json")])
+        assert code == 2
+        assert "未提取到任何片段" in capsys.readouterr().err
+
+    def test_ingest_missing_file_exit_code(self, tmp_path, capsys):
+        code = main(["ingest", "-i", str(tmp_path / "nope.txt"), "-o", str(tmp_path / "x.json")])
+        assert code == 2
+        assert "文本错误" in capsys.readouterr().err
+
+    def test_ingest_missing_userdict_exit_code(self, tmp_path, capsys):
+        pytest.importorskip("jieba")
+        src = tmp_path / "a.txt"
+        src.write_text("月亮 故乡", encoding="utf-8")
+        code = main([
+            "ingest", "-i", str(src), "-o", str(tmp_path / "ep.json"),
+            "--userdict", str(tmp_path / "nope.dict"),
+        ])
+        assert code == 2
+        assert "自定义词典不存在" in capsys.readouterr().err

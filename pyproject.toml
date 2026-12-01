@@ -4,14 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "leapgraph"
-version = "0.2.0"
+version = "0.3.0"
 description = "从经验数据中学习概念关联、执行概率跳跃与闭环检测的零依赖算法库"
 requires-python = ">=3.15"
 license = "PolyForm-Noncommercial-1.0.0"
 authors = [
     { name = "xiaoyu-hue" },
 ]
-keywords = ["graph", "association", "random-walk", "npmi"]
+keywords = ["graph", "association", "random-walk", "npmi", "text-mining"]
 classifiers = [
     "Programming Language :: Python :: 3.15",
     "Operating System :: OS Independent",
@@ -21,7 +21,8 @@ classifiers = [
 leapgraph = "leapgraph.cli:main"
 
 [project.optional-dependencies]
-test = ["pytest>=8"]
+ingest = ["jieba>=0.42"]
+test = ["pytest>=8", "jieba>=0.42"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

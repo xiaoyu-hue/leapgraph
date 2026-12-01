@@ -7,7 +7,7 @@
 | 版本 | v1.0 |
 | 状态 | 评审稿 |
 | 生效日期 | 2026-12-01 |
-| 适用产品版本 | LeapGraph v0.1.0（设计基线）；v0.2.0 含算法修订 |
+| 适用产品版本 | LeapGraph v0.1.0（设计基线）；v0.2.0 算法修订；v0.3.0 文本摄入 |
 
 ## 修订历史
 
@@ -87,6 +87,26 @@ class WalkStep:
     chosen: str | None             # 无邻居时为 None
     candidates: dict[str, float]   # 邻居到其被选概率的映射
 ```
+
+### 2.5 IngestParams
+
+```python
+@dataclass
+class IngestParams:
+    unit: str = "sentence"                       # sentence | paragraph
+    min_length: int = 1
+    use_pos: bool = True
+    max_terms: int = 0                           # 0 表示不限制
+    stopwords: frozenset[str] = DEFAULT_STOPWORDS
+    userdict: str | None = None
+```
+
+- `unit`：片段切分单位。`sentence` 按句末标点与换行切；`paragraph` 按空行切。
+- `min_length`：词长下限。默认 1，保留"月""愁"这类单字实词。
+- `use_pos`：是否按词性白名单过滤（名词、动词、形容词、成语、习用语、时间词、处所词、英文）。
+- `max_terms`：单片段词数上限，超出时按 25% 重叠的窗口切分。
+- `stopwords`：停用词集合，与内置表合并后生效。
+- `userdict`：jieba 自定义词典路径，每行 `词 [词频] [词性]`；仅默认分词器使用。
 
 ## 3. Python API
 
@@ -211,7 +231,21 @@ def load_episodes(path: str | Path) -> list[list[str]]
 
 def save_graph(graph: Graph, params: LearningParams, path: str | Path) -> None
 def load_graph(path: str | Path) -> tuple[Graph, LearningParams]
+
+def build_episodes(text: str, params: IngestParams | None = None,
+                   tokenizer: Tokenizer | None = None) -> list[list[str]]
+def ingest_file(path: str | Path, params: IngestParams | None = None,
+                tokenizer: Tokenizer | None = None) -> list[list[str]]
+def split_units(text: str, unit: str = "sentence") -> list[str]
+def load_stopwords(path: str | Path) -> frozenset[str]
 ```
+
+`build_episodes` 与 `ingest_file`（v0.3.0 新增）：
+
+- 返回值为经验数据片段列表，可直接作为 `LeapGraph.from_episodes()` 的输入或写入 JSON 的 `episodes` 字段。
+- `tokenizer` 签名为 `(text: str) -> Iterable[tuple[str, str]]`，产出 `(词, 词性)`；词性为空串时跳过词性过滤。缺省使用 jieba，未安装抛 `IngestError`。
+- 少于两个概念的片段被丢弃——单个概念不产生共现。
+- 文本为空、路径为目录、非 UTF-8 编码均抛 `IngestError`。
 
 ## 4. 命令行接口
 
@@ -266,11 +300,31 @@ leapgraph demo
 
 使用内置示例数据依次执行学习、跳跃、闭环检测并打印结果，不需要外部文件。
 
+### 4.6 ingest（v0.3.0 新增）
+
+从纯文本提取概念片段。
+
+```bash
+leapgraph ingest -i notes.txt -o episodes.json \
+  [--unit sentence|paragraph] [--no-pos] [--min-length 1] \
+  [--max-terms 0] [--stopwords stop.txt] [--userdict dict.txt]
+```
+
+- `--unit`：切分单位，默认 `sentence`。
+- `--no-pos`：关闭词性过滤，仅靠停用词。
+- `--min-length`：词长下限，默认 1。
+- `--max-terms`：单片段词数上限，默认 0 不限；长文建议 20。
+- `--stopwords`：追加停用词文件，每行一个。
+- `--userdict`：jieba 自定义词典，补充领域术语。
+- 输出含 `episodes` 与 `meta`（`source`、`unit`、`use_pos`、`episode_count`、`concept_count`）；`learn` 只读 `episodes`。
+- 未提取到任何片段时输出提示并返回退出码 2。
+
 ## 5. 异常类型
 
 | 异常 | 含义 | 典型触发 |
 |---|---|---|
 | `CorpusError` | 经验数据格式错误 | 缺少 `episodes` 字段 |
+| `IngestError` | 文本摄入错误 | 文本非 UTF-8、分词器缺失、切分单位非法 |
 | `VersionMismatchError` | 图文件版本不兼容 | 主版本号不匹配 |
 | `UnknownNodeError` | 起点不存在 | `walk` 传入未知节点 |
 | `InvalidParameterError` | 参数取值非法 | 温度 ≤ 0、步数非正 |

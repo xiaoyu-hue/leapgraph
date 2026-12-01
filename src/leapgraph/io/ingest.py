@@ -1,0 +1,219 @@
+"""文本摄入：把纯文本切分为概念片段，供 learn 直接消费。
+
+上游是任意文本，下游是 episodes 列表。中间的四个环节决定最终图的质量：
+分句、分词、过滤、去重。每环都可配置，默认值面向中文通用文本。
+
+设计约束：
+    * 核心库保持零运行时依赖——jieba 仅在调用默认分词器时延迟导入，
+      未安装时给出可执行的安装提示，而不是在 import 阶段崩溃；
+    * 分词器可注入，测试与替换都不需要安装 jieba；
+    * 片段内按首次出现顺序去重，与 learning 层的共现统计口径一致。
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Callable, Iterable, Sequence
+
+from leapgraph.model import LeapGraphError
+
+# 分词器契约：输入一段文本，产出 (词, 词性) 序列；无词性时词性为空串。
+Tokenizer = Callable[[str], Iterable[tuple[str, str]]]
+
+# 句末标点与换行。不含英文句点，避免切碎小数与缩写。
+_SENTENCE_END = re.compile(r"[。！？!?；;\n]+")
+_PARAGRAPH_END = re.compile(r"\n\s*\n")
+
+# 默认保留的词性前缀：名词类、动词、形容词、成语、习用语、时间词、处所词、英文
+DEFAULT_POS_PREFIXES: tuple[str, ...] = ("n", "v", "a", "i", "l", "t", "s", "eng")
+
+# 内置停用词：代词、助词、连词、介词、副词、数词与高频虚化动词。
+# 只收虚词与语义空壳词；"月""酒""愁"这类实义单字一律保留。
+DEFAULT_STOPWORDS: frozenset[str] = frozenset("""
+我 你 他 她 它 我们 你们 他们 她们 它们 自己 别人 大家 咱们
+这 那 这个 那个 这些 那些 这样 那样 这里 那里 这种 那种 这么 那么
+什么 谁 哪 哪里 哪个 怎么 怎样 如何 为什么 多少
+的 地 得 了 着 过 吗 呢 吧 啊 呀 哦 嗯 嘛 之 所 其 者
+和 与 及 以及 或 或者 而且 并且 并 但 但是 然而 而 因为 所以 因此
+如果 虽然 尽管 即使 不过 然后 于是 就是 还是 或者 另外 此外
+在 从 向 往 对 对于 关于 通过 由于 为了 被 把 让 给 跟 同 按 按照
+根据 除了 比 由 自 自从 随着 作为 成为
+很 太 更 最 都 也 就 才 还 又 再 已经 曾 正在 一直 总 总是 只 只是
+不 没 没有 别 不要 非常 特别 十分 比较 稍微 大概 也许 可能 或许
+应该 必须 可以 能够 需要 想要 愿意
+是 有 在 会 能 要 会 做 用 说 看 讲 想 觉得 认为 知道 表示 进行
+看着 看见 听见 听说 觉得 认为 表示 发现 开始 继续 出现 成为 属于
+存在 发生 产生 意味 显得 变得 起来 出来 回来 进来 下来 上去 过去
+像 好像 仿佛 似的 似乎 一样 一般 简直 竟然 居然 果然 仍然 依然 仍旧
+总该 罢了 而已 之类 等等
+现在 今天 昨天 明天 后天 前天 以后 以前 之前 之后 时候 时期
+目前 最近 当时 同时 后来 起初 最后 首先 其次
+一 二 三 四 五 六 七 八 九 十 百 千 万 亿 两 几 个 些 点 种 次
+一个 一些 一样 一起 一定 一般 一切 其他 其它 每个 所有 全部 任何 某些
+年 月 日 天 小时 分钟 秒 左右 以上 以下 之间 之中 其中 等等 等
+""".split())
+
+
+class IngestError(LeapGraphError):
+    """文本摄入错误：文件不可读、片段策略非法、分词器缺失。"""
+
+
+@dataclass(slots=True)
+class IngestParams:
+    """文本摄入参数。
+
+    属性:
+        unit: 片段切分单位，``sentence`` 按句末标点，``paragraph`` 按空行。
+        min_length: 词长下限，默认 1 保留单字实词（"月""愁"）。
+        use_pos: 是否按词性过滤，默认开启；关闭后只靠停用词过滤。
+        max_terms: 单片段词数上限，0 表示不限制；超出时按窗口切分并保留重叠。
+        stopwords: 停用词集合，与调用方追加的词表合并后生效。
+        userdict: jieba 自定义词典路径，按每行 ``词 [词频] [词性]`` 格式；仅默认分词器使用。
+    """
+
+    unit: str = "sentence"
+    min_length: int = 1
+    use_pos: bool = True
+    max_terms: int = 0
+    stopwords: frozenset[str] = field(default=DEFAULT_STOPWORDS)
+    userdict: str | None = None
+
+
+def load_stopwords(path: str | Path) -> frozenset[str]:
+    """读取自定义停用词文件，每行一个，忽略空行与 ``#`` 注释。"""
+    p = Path(path)
+    if not p.exists():
+        raise IngestError(f"停用词文件不存在: {p}")
+    try:
+        raw = p.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise IngestError(f"读取停用词文件失败: {p} — {exc}") from exc
+    words = {
+        line.strip()
+        for line in raw.splitlines()
+        if line.strip() and not line.strip().startswith("#")
+    }
+    return frozenset(words)
+
+
+def split_units(text: str, unit: str = "sentence") -> list[str]:
+    """按句子或段落切分文本，丢弃空白单元。"""
+    if unit == "sentence":
+        parts = _SENTENCE_END.split(text)
+    elif unit == "paragraph":
+        parts = _PARAGRAPH_END.split(text)
+    else:
+        raise IngestError(f"未知的切分单位: {unit}（可选 sentence / paragraph）")
+    return [p.strip() for p in parts if p.strip()]
+
+
+def _make_jieba_tokenizer(userdict: str | None = None) -> Tokenizer:
+    """构造 jieba 词性分词器。延迟导入，保持核心库零依赖。"""
+    try:
+        import jieba
+        import jieba.posseg as pseg
+    except ImportError as exc:  # pragma: no cover - 未安装时的人工提示
+        raise IngestError(
+            "默认分词器需要 jieba，请先安装：pip install 'leapgraph[ingest]'"
+        ) from exc
+
+    if userdict:
+        if not Path(userdict).exists():
+            raise IngestError(f"自定义词典不存在: {userdict}")
+        jieba.load_userdict(userdict)
+
+    def tokenize(text: str) -> Iterable[tuple[str, str]]:
+        return [(word, flag) for word, flag in pseg.cut(text)]
+
+    return tokenize
+
+
+def _keep(word: str, flag: str, params: IngestParams) -> bool:
+    """判定一个词是否保留为概念。"""
+    if not word.strip():
+        return False
+    if word in params.stopwords:
+        return False
+    if len(word) < params.min_length:
+        return False
+    # 注入的分词器可能不产出词性，此时跳过词性过滤而非全部丢弃
+    if params.use_pos and flag:
+        if not any(flag.startswith(prefix) for prefix in DEFAULT_POS_PREFIXES):
+            return False
+    return True
+
+
+def _windows(terms: Sequence[str], max_terms: int) -> list[list[str]]:
+    """把超长片段切成带 25% 重叠的窗口，避免长句产生全连接噪声。"""
+    overlap = max(1, max_terms // 4)
+    step = max(1, max_terms - overlap)
+    chunks: list[list[str]] = []
+    for start in range(0, len(terms), step):
+        chunk = list(terms[start : start + max_terms])
+        if len(chunk) >= 2:
+            chunks.append(chunk)
+        if start + max_terms >= len(terms):
+            break
+    return chunks
+
+
+def build_episodes(
+    text: str,
+    params: IngestParams | None = None,
+    tokenizer: Tokenizer | None = None,
+) -> list[list[str]]:
+    """把纯文本转成概念片段列表。
+
+    参数:
+        text: 原始文本。
+        params: 摄入参数，缺省使用默认值。
+        tokenizer: 自定义分词器，缺省使用 jieba 词性分词。
+
+    返回:
+        list[list[str]]: 每个元素是一个片段内的概念序列（已去重、已过滤）。
+            少于两个概念的片段被丢弃——单个概念不产生任何共现。
+    """
+    params = params or IngestParams()
+    tokenize = tokenizer if tokenizer is not None else _make_jieba_tokenizer(params.userdict)
+
+    episodes: list[list[str]] = []
+    for unit_text in split_units(text, params.unit):
+        seen: set[str] = set()
+        terms: list[str] = []
+        for word, flag in tokenize(unit_text):
+            cleaned = word.strip()
+            if not cleaned or cleaned in seen:
+                continue
+            if not _keep(cleaned, flag, params):
+                continue
+            seen.add(cleaned)
+            terms.append(cleaned)
+
+        if len(terms) < 2:
+            continue
+        if params.max_terms and len(terms) > params.max_terms:
+            episodes.extend(_windows(terms, params.max_terms))
+        else:
+            episodes.append(terms)
+
+    return episodes
+
+
+def ingest_file(
+    path: str | Path,
+    params: IngestParams | None = None,
+    tokenizer: Tokenizer | None = None,
+) -> list[list[str]]:
+    """读取 UTF-8 文本文件并转成概念片段。"""
+    p = Path(path)
+    if not p.exists():
+        raise IngestError(f"文本文件不存在: {p}")
+    try:
+        text = p.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise IngestError(f"读取文本文件失败: {p} — {exc}") from exc
+    except UnicodeDecodeError as exc:
+        raise IngestError(f"文本文件不是 UTF-8 编码: {p}") from exc
+    return build_episodes(text, params, tokenizer)

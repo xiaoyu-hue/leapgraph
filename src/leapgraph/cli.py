@@ -9,10 +9,14 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
+from pathlib import Path
 
 from leapgraph import (
     CorpusError,
+    IngestError,
+    IngestParams,
     LearningParams,
     LeapGraph,
     UnknownNodeError,
@@ -21,6 +25,7 @@ from leapgraph import (
     __version__,
 )
 from leapgraph.core.walking import InvalidParameterError
+from leapgraph.io.ingest import ingest_file, load_stopwords
 
 # 内置演示数据（demo 子命令使用，不依赖外部文件）
 DEMO_EPISODES = [
@@ -50,6 +55,22 @@ def build_parser() -> argparse.ArgumentParser:
         help="共现次数下限，低于此值的概念对不建边，默认 2",
     )
 
+    p_ingest = sub.add_parser("ingest", help="从纯文本提取概念片段")
+    p_ingest.add_argument("-i", "--input", required=True, help="输入文本文件（UTF-8）")
+    p_ingest.add_argument("-o", "--output", required=True, help="输出经验数据 JSON")
+    p_ingest.add_argument(
+        "--unit", choices=["sentence", "paragraph"], default="sentence",
+        help="片段切分单位，默认按句子",
+    )
+    p_ingest.add_argument("--no-pos", action="store_true", help="不按词性过滤，只靠停用词")
+    p_ingest.add_argument("--min-length", type=int, default=1, help="词长下限，默认 1")
+    p_ingest.add_argument(
+        "--max-terms", type=int, default=0,
+        help="单片段最大词数，0 不限；长文建议 20",
+    )
+    p_ingest.add_argument("--stopwords", help="自定义停用词文件，每行一个，追加到内置表")
+    p_ingest.add_argument("--userdict", help="jieba 自定义词典，按行填写领域术语")
+
     p_walk = sub.add_parser("walk", help="从起点执行带温度的跳跃")
     p_walk.add_argument("-g", "--graph", required=True, help="图 JSON 文件")
     p_walk.add_argument("-s", "--start", required=True, help="起点概念")
@@ -73,6 +94,45 @@ def cmd_learn(args: argparse.Namespace) -> int:
     ))
     lg.save(args.output)
     print(f"学习完成：{len(lg.graph.nodes)} 个节点，{len(lg.graph.edges)} 条边 → {args.output}")
+    return 0
+
+
+def cmd_ingest(args: argparse.Namespace) -> int:
+    stopwords = IngestParams().stopwords
+    if args.stopwords:
+        stopwords = stopwords | load_stopwords(args.stopwords)
+
+    params = IngestParams(
+        unit=args.unit,
+        min_length=args.min_length,
+        use_pos=not args.no_pos,
+        max_terms=args.max_terms,
+        stopwords=stopwords,
+        userdict=args.userdict,
+    )
+    episodes = ingest_file(args.input, params)
+    if not episodes:
+        print(
+            "未提取到任何片段：文本可能全是停用词，或每个单元的概念不足两个",
+            file=sys.stderr,
+        )
+        return 2
+
+    concepts = {word for episode in episodes for word in episode}
+    payload = {
+        "episodes": episodes,
+        "meta": {
+            "source": str(args.input),
+            "unit": args.unit,
+            "use_pos": not args.no_pos,
+            "episode_count": len(episodes),
+            "concept_count": len(concepts),
+        },
+    }
+    Path(args.output).write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    print(f"提取完成：{len(episodes)} 个片段，{len(concepts)} 个概念 → {args.output}")
     return 0
 
 
@@ -121,6 +181,7 @@ HANDLERS = {
     "walk": cmd_walk,
     "cycles": cmd_cycles,
     "demo": cmd_demo,
+    "ingest": cmd_ingest,
 }
 
 
@@ -136,6 +197,9 @@ def main(argv: list[str] | None = None) -> int:
     except CorpusError as exc:
         print(f"数据错误：{exc}", file=sys.stderr)
         return 2
+    except IngestError as exc:
+        print(f"文本错误：{exc}", file=sys.stderr)
+        return 2
     except VersionMismatchError as exc:
         print(f"版本错误：{exc}", file=sys.stderr)
         return 3
@@ -145,7 +209,7 @@ def main(argv: list[str] | None = None) -> int:
     except InvalidParameterError as exc:
         print(f"参数错误：{exc}", file=sys.stderr)
         return 2
-    except (FileNotFoundError, ValueError, KeyError) as exc:
+    except (OSError, ValueError, KeyError) as exc:
         print(f"错误：{exc}", file=sys.stderr)
         return 2
 

@@ -17,9 +17,10 @@ from leapgraph.core.learning import learn_weights
 from leapgraph.core.walking import random_walk
 from leapgraph.service import LeapGraph, UnknownNodeError
 from leapgraph.io.corpus import CorpusError
+from leapgraph.io.ingest import IngestError, IngestParams, build_episodes, ingest_file
 from leapgraph.io.serialize import VersionMismatchError
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 __all__ = [
     "Edge",
@@ -33,7 +34,11 @@ __all__ = [
     "UnknownNodeError",
     "CorpusError",
     "VersionMismatchError",
+    "IngestError",
+    "IngestParams",
     "learn_weights",
     "random_walk",
     "find_cycles",
+    "build_episodes",
+    "ingest_file",
 ]
