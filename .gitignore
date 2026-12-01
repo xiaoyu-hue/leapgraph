@@ -9,7 +9,8 @@ build/
 dist/
 examples/graph.json
 
-# 真实数据验证与审查产物：仅本地留存，不进入仓库
+# 真实数据验证、技术调研与审查产物：仅本地留存，不进入仓库
 examples/real-corpus.json
 examples/validate.py
 docs/07-真实数据验证报告.md
+docs/07-技术路线调研.md

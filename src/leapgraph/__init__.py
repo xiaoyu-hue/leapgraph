@@ -4,6 +4,8 @@
 """
 
 from leapgraph.model import (
+    DiffusionParams,
+    DiffusionResult,
     Edge,
     Graph,
     LeapGraphError,
@@ -14,6 +16,7 @@ from leapgraph.model import (
 )
 from leapgraph.core.cycles import find_cycles
 from leapgraph.core.learning import learn_weights
+from leapgraph.core.propagation import DiffusionParameterError, diffuse
 from leapgraph.core.walking import random_walk
 from leapgraph.service import LeapGraph, UnknownNodeError
 from leapgraph.io.corpus import CorpusError
@@ -23,6 +26,9 @@ from leapgraph.io.serialize import VersionMismatchError
 __version__ = "0.3.0"
 
 __all__ = [
+    "DiffusionParams",
+    "DiffusionResult",
+    "DiffusionParameterError",
     "Edge",
     "Graph",
     "LeapGraphError",
@@ -38,6 +44,7 @@ __all__ = [
     "IngestParams",
     "learn_weights",
     "random_walk",
+    "diffuse",
     "find_cycles",
     "build_episodes",
     "ingest_file",

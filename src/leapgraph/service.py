@@ -9,10 +9,19 @@ from pathlib import Path
 
 from leapgraph.core.cycles import find_cycles
 from leapgraph.core.learning import learn_weights
+from leapgraph.core.propagation import diffuse
 from leapgraph.core.walking import random_walk
 from leapgraph.io.corpus import load_episodes
 from leapgraph.io.serialize import load_graph, save_graph
-from leapgraph.model import Graph, LeapGraphError, LearningParams, WalkParams, WalkResult
+from leapgraph.model import (
+    DiffusionParams,
+    DiffusionResult,
+    Graph,
+    LeapGraphError,
+    LearningParams,
+    WalkParams,
+    WalkResult,
+)
 
 
 class UnknownNodeError(ValueError, LeapGraphError):
@@ -56,6 +65,21 @@ class LeapGraph:
     def cycles(self, max_length: int = 6) -> list[tuple[str, ...]]:
         """枚举图中的简单环。"""
         return find_cycles(self.graph, max_length)
+
+    def diffuse(
+        self,
+        seeds: str | list[str],
+        params: DiffusionParams | None = None,
+    ) -> DiffusionResult:
+        """从种子出发做个性化 PageRank，返回全图相关度排序。
+
+        与 walk() 的区别：walk() 给出一条可解释的随机路径（采样语义），
+        diffuse() 给出全图每个节点的相关度分数与稳定排序（打分语义）。
+        要做"最相关的 10 个概念"，用 diffuse()。
+        """
+        if params is None:
+            params = DiffusionParams()
+        return diffuse(self.graph, seeds, params)
 
     def save(self, path: str | Path) -> None:
         """保存图与学习参数。"""

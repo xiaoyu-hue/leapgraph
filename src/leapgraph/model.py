@@ -71,6 +71,58 @@ class WalkParams:
     seed: int | None = None
 
 
+@dataclass(slots=True)
+class DiffusionParams:
+    """个性化 PageRank 扩散参数。
+
+    属性:
+        damping: 阻尼系数，即每轮沿边继续扩散的概率，取值须在 (0, 1) 内。
+            经验值 0.85；越小越贴近种子，越大越向全图铺开。
+        tol: 收敛阈值，相邻两轮分数的一范数差小于该值即停止迭代。
+        max_iter: 最大迭代轮数，防止不收敛时死循环。
+    """
+
+    damping: float = 0.85
+    tol: float = 1e-10
+    max_iter: int = 200
+
+
+@dataclass(frozen=True, slots=True)
+class DiffusionResult:
+    """一次扩散的排序结果。
+
+    属性:
+        seeds: 种子节点元组，分数质量由这些节点注入。
+        scores: 全部节点的相关度分数，总和归一为 1。
+        ranking: 按分数降序排列的节点元组，同分按名称升序，保证确定性。
+        iterations: 实际迭代轮数。
+        converged: 是否在 max_iter 内达到 tol。
+    """
+
+    seeds: tuple[str, ...]
+    scores: dict[str, float]
+    ranking: tuple[str, ...]
+    iterations: int
+    converged: bool
+
+    def top(
+        self, k: int, exclude_seeds: bool = True
+    ) -> tuple[tuple[str, float], ...]:
+        """取前 k 名（默认剔除种子本身），返回 (节点, 分数) 列表。
+
+        剔除种子是检索评测的常规做法：种子恒为第一名，不参与命中统计。
+        """
+        seed_set = set(self.seeds) if exclude_seeds else set()
+        result: list[tuple[str, float]] = []
+        for node in self.ranking:
+            if node in seed_set:
+                continue
+            result.append((node, self.scores[node]))
+            if len(result) >= k:
+                break
+        return tuple(result)
+
+
 @dataclass(frozen=True, slots=True)
 class WalkStep:
     """游走中一步的可解释记录。
