@@ -10,6 +10,7 @@ from pathlib import Path
 from leapgraph.core.cycles import find_cycles
 from leapgraph.core.learning import learn_weights
 from leapgraph.core.propagation import diffuse
+from leapgraph.core.relevance import related_nodes
 from leapgraph.core.walking import random_walk
 from leapgraph.io.corpus import load_episodes
 from leapgraph.io.serialize import load_graph, save_graph
@@ -19,6 +20,8 @@ from leapgraph.model import (
     Graph,
     LeapGraphError,
     LearningParams,
+    RelatedParams,
+    RelatedResult,
     WalkParams,
     WalkResult,
 )
@@ -80,6 +83,21 @@ class LeapGraph:
         if params is None:
             params = DiffusionParams()
         return diffuse(self.graph, seeds, params)
+
+    def related(self, seed: str, params: RelatedParams | None = None) -> RelatedResult:
+        """查询与某个概念最相关的概念，自动选择排序策略。
+
+        这是面向使用者的默认入口，取代了"自己判断该用 walk 还是 diffuse"。
+        种子连接度高时用一阶 NPMI 排序，孤立时用带度数惩罚的扩散补全，
+        具体走了哪条路由见返回值的 ``method`` 字段。
+
+        walk() 给路径，diffuse() 给纯扩散排序，related() 给经过评测验证的
+        最佳排序——三者语义不同，不做互相替代。
+        """
+        if not self.graph.has_node(seed):
+            available = ", ".join(sorted(self.graph.nodes)) or "（空）"
+            raise UnknownNodeError(f"起点 {seed!r} 不在图中；可用起点: {available}")
+        return related_nodes(self.graph, seed, params)
 
     def save(self, path: str | Path) -> None:
         """保存图与学习参数。"""

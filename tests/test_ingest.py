@@ -14,6 +14,7 @@ from leapgraph.io.ingest import (
     build_episodes,
     ingest_file,
     load_stopwords,
+    normalize_fullwidth,
     split_units,
 )
 
@@ -114,6 +115,34 @@ class TestBuildEpisodes:
         # 词性为空串时分词器不提供词性信息，应保留而非全部丢弃
         eps = build_episodes("月亮 故乡", tokenizer=lambda t: [(w, "") for w in t.split()])
         assert eps == [["月亮", "故乡"]]
+
+
+class TestFullwidthNormalization:
+    def test_letters_and_digits_to_halfwidth(self):
+        assert normalize_fullwidth("阿Ｑ") == "阿Q"
+        assert normalize_fullwidth("１９２１") == "1921"
+        assert normalize_fullwidth("ＡＢＣａｂｃ") == "ABCabc"
+
+    def test_chinese_punctuation_preserved(self):
+        # NFKC 会把「，」变成 ","，导致 split_units 失效，这里必须保持全角
+        raw = "月光，故乡。他说：「走！」"
+        assert normalize_fullwidth(raw) == raw
+
+    def test_build_episodes_normalizes_before_tokenizing(self):
+        # 分词器看到的是已归一的文本
+        seen = []
+
+        def tok(text):
+            seen.append(text)
+            return [(w, "n") for w in text.split()]
+
+        build_episodes("阿Ｑ 未庄", tokenizer=tok)
+        assert seen == ["阿Q 未庄"]
+
+    def test_fullwidth_letter_merges_with_chinese(self):
+        # 归一后「阿Q」是一个整体，不再是「阿」+「Q」两个 token
+        eps = build_episodes("阿Ｑ 未庄", tokenizer=tok_n)
+        assert eps == [["阿Q", "未庄"]]
 
 
 class TestFileIO:

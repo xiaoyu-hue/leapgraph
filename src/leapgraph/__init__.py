@@ -10,6 +10,8 @@ from leapgraph.model import (
     Graph,
     LeapGraphError,
     LearningParams,
+    RelatedParams,
+    RelatedResult,
     WalkParams,
     WalkResult,
     WalkStep,
@@ -17,13 +19,20 @@ from leapgraph.model import (
 from leapgraph.core.cycles import find_cycles
 from leapgraph.core.learning import learn_weights
 from leapgraph.core.propagation import DiffusionParameterError, diffuse
+from leapgraph.core.relevance import RelatedParameterError, related_nodes
 from leapgraph.core.walking import random_walk
 from leapgraph.service import LeapGraph, UnknownNodeError
 from leapgraph.io.corpus import CorpusError
-from leapgraph.io.ingest import IngestError, IngestParams, build_episodes, ingest_file
+from leapgraph.io.ingest import (
+    IngestError,
+    IngestParams,
+    build_episodes,
+    ingest_file,
+    normalize_fullwidth,
+)
 from leapgraph.io.serialize import VersionMismatchError
 
-__version__ = "0.4.0"
+__version__ = "0.4.1"
 
 __all__ = [
     "DiffusionParams",
@@ -33,6 +42,9 @@ __all__ = [
     "Graph",
     "LeapGraphError",
     "LearningParams",
+    "RelatedParams",
+    "RelatedResult",
+    "RelatedParameterError",
     "WalkParams",
     "WalkResult",
     "WalkStep",
@@ -45,7 +57,9 @@ __all__ = [
     "learn_weights",
     "random_walk",
     "diffuse",
+    "related_nodes",
     "find_cycles",
     "build_episodes",
     "ingest_file",
+    "normalize_fullwidth",
 ]

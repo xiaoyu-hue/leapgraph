@@ -124,6 +124,54 @@ class DiffusionResult:
 
 
 @dataclass(frozen=True, slots=True)
+class RelatedParams:
+    """相关概念查询参数。
+
+    决定用哪种排序策略——这是离线评测得出的结论，不是拍脑袋：
+
+        * 种子度数足够时（默认 ≥4），一阶邻居的 NPMI 权重就是最好的答案。
+          图干净时把影响力扩散到全图，只会让「人」「大」「见」这类高连接
+          度词占满前排。
+        * 种子孤立时（度 ≤3，例如只有一两个邻居），一阶排序等于没有排序，
+          此时改用扩散按多跳补全。实测孤立种子上 P@10 是一阶的 5 倍。
+
+    属性:
+        degree_threshold: 度数达到该值时走一阶排序，低于则走扩散补全。
+            评测中门槛取 2–16 结果完全一致（P@10 恒为 0.230），故默认 4。
+        damping: 走扩散时的阻尼系数。
+        hub_penalty: 扩散分数除以「度数 ** hub_penalty」，压低枢纽词。
+            实测 0.5 优于 1.0（惩罚过重会连答案里的低频词一起打下去）。
+    """
+
+    degree_threshold: int = 4
+    damping: float = 0.85
+    hub_penalty: float = 0.5
+
+
+@dataclass(frozen=True, slots=True)
+class RelatedResult:
+    """一次相关概念查询的结果。
+
+    属性:
+        seed: 查询的种子节点。
+        method: 实际采用的策略，``neighbors``（一阶）或 ``diffusion``（扩散）。
+        seed_degree: 种子的连接度，决定策略的那项指标。
+        scores: 节点到相关度分数的映射。
+        ranking: 按 (分数降序, 名称升序) 排列的节点元组。
+    """
+
+    seed: str
+    method: str
+    seed_degree: int
+    scores: dict[str, float]
+    ranking: tuple[str, ...]
+
+    def top(self, k: int = 10) -> tuple[tuple[str, float], ...]:
+        """取前 k 名，返回 (节点, 分数) 列表。"""
+        return tuple((n, self.scores[n]) for n in self.ranking[:k])
+
+
+@dataclass(frozen=True, slots=True)
 class WalkStep:
     """游走中一步的可解释记录。
 

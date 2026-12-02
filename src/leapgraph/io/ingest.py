@@ -30,6 +30,20 @@ _PARAGRAPH_END = re.compile(r"\n\s*\n")
 # 且会因大量重复成为伪枢纽。
 _NUMERIC = re.compile(r"^[〇零一二三四五六七八九十百千万亿两0-9０-９]+[年月日号时分秒点]?$")
 
+# 全角 → 半角映射：只覆盖数字、大写字母、小写字母三段（U+FF10–FF19、
+# FF21–FF3A、FF41–FF5A），统一减去 0xFEE0 得到对应 ASCII。
+#
+# 刻意不用 unicodedata.normalize("NFKC")：NFKC 会把中文全角标点「，。：；！？」
+# 一并转成半角，而 split_units 依赖这些标点分句，整条摄入链会跟着失效。
+#
+# 触发场景是真实语料：鲁迅《阿Q正传》全篇写作「阿Ｑ」（283 次、半角 0 次），
+# 不归一的话 jieba 会切成「阿」+「Ｑ」，两个 token 都被词性白名单丢弃，
+# 主角直接从图里消失。
+_FULLWIDTH_MAP: dict[int, int] = {
+    code: code - 0xFEE0
+    for code in (*range(0xFF10, 0xFF1A), *range(0xFF21, 0xFF3B), *range(0xFF41, 0xFF5B))
+}
+
 # 默认保留的词性前缀：名词类、动词、形容词、成语、习用语、时间词、处所词、英文
 DEFAULT_POS_PREFIXES: tuple[str, ...] = ("n", "v", "a", "i", "l", "t", "s", "eng")
 
@@ -104,6 +118,15 @@ def load_stopwords(path: str | Path) -> frozenset[str]:
         if line.strip() and not line.strip().startswith("#")
     }
     return frozenset(words)
+
+
+def normalize_fullwidth(text: str) -> str:
+    """把全角数字与拉丁字母转成半角，中文标点保持不变。
+
+    只处理 U+FF10–FF19、FF21–FF3A、FF41–FF5A 三段，避免像 NFKC 那样
+    把「，。：；！？」一起转掉而破坏分句。
+    """
+    return text.translate(_FULLWIDTH_MAP)
 
 
 def split_units(text: str, unit: str = "sentence") -> list[str]:
@@ -187,6 +210,9 @@ def build_episodes(
     """
     params = params or IngestParams()
     tokenize = tokenizer if tokenizer is not None else _make_jieba_tokenizer(params.userdict)
+
+    # 先归一再切分：全角字母若留到分词阶段，会被拆成单字符 token 并遭词性过滤。
+    text = normalize_fullwidth(text)
 
     episodes: list[list[str]] = []
     for unit_text in split_units(text, params.unit):
