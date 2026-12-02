@@ -3,7 +3,7 @@
 > 从经验数据中学习概念关联、执行带温度的随机跳跃、并检测闭环的零依赖 Python 算法库。
 
 ![Python](https://img.shields.io/badge/Python-3.15%2B-blue)
-![版本](https://img.shields.io/badge/version-0.4.0-green)
+![版本](https://img.shields.io/badge/version-0.4.1-green)
 ![测试](https://img.shields.io/badge/tests-113%20passed-brightgreen)
 ![覆盖率](https://img.shields.io/badge/coverage-96%25-brightgreen)
 ![依赖](https://img.shields.io/badge/dependencies-none-brightgreen)
@@ -43,6 +43,8 @@ LeapGraph 解决一个具体问题：给定一批"哪些概念曾一起出现"�
 - **带温度的跳跃**：以 softmax 按边权采样下一步；温度越低越接近确定性选择，越高越随机，用单一参数刻画"逻辑"与"跳跃"之间的过渡。
 - **可解释的每一步**：一次游走不仅返回路径，还记录每一步所有候选节点的采样概率与实际选择，便于解释"为什么这样跳"。
 - **全图相关度排序**：个性化 PageRank（PPR）从种子出发按边权扩散至收敛，给出全图每个节点的相关度分数与稳定排序。与游走互补——游走回答"跳了哪几步"，扩散回答"最相关的 N 个是谁"。无随机源，同输入必同输出。
+- **按度数路由的相关查询**：`related()` 按种子连接度自动在「一阶邻居排序」与「扩散补全」之间切换。种子周围信息足够时信一阶，孤立时才动用多跳——这条规则来自离线评测，不是拍脑袋。
+- **健壮的文本摄入**：全角字母数字在分词前统一转半角（`阿Ｑ` → `阿Q`），中文标点原样保留，避免"主角进不了图"这类静默失败。
 - **闭环检测**：枚举图中的简单环（长度下限为 3，排除 A→B→A 的往返），按节点序列规范化去重，可设最大环长度。
 - **零第三方依赖**：仅使用 Python 标准库，无运行时依赖，便于审计与部署。
 - **双入口**：Python API 与命令行共享同一套应用层逻辑，行为一致。
@@ -110,7 +112,7 @@ pip install -e .
 
 ```bash
 leapgraph --version
-# 预期输出：leapgraph 0.4.0
+# 预期输出：leapgraph 0.4.1
 ```
 
 `leapgraph` 命令由 `pyproject.toml` 中的 `[project.scripts]` 注册；若命令未出现在 PATH 中，可用 `python -m leapgraph.cli` 等价调用。
@@ -202,6 +204,25 @@ print(result.ranking[:10])
 
 `top(k)` 默认剔除种子本身——种子恒为第一名，不参与命中统计，这是检索评测的常规做法。
 
+相关概念查询（推荐入口）：
+
+```python
+result = lg.related("闰土")
+print(result.method)       # neighbors：走一阶邻居；diffusion：走扩散补全
+print(result.seed_degree)  # 种子度数，决定走哪条路的指标
+for node, score in result.top(10):
+    print(f"{node}: {score:.4f}")
+```
+
+`related()` 按种子度数自动选策略，不需要调用方自己判断该用哪个方法：
+
+| 种子度数 | 策略 | 依据 |
+|---|---|---|
+| ≥ 4（默认阈值） | 一阶 NPMI 邻居排序 | 图干净时，一阶邻居本身就是最相关的答案 |
+| < 4 | PPR 扩散，分数 ÷ 度数^0.5 | 只有一两个邻居时，一阶排序等于没有排序，必须多跳补全 |
+
+这条规则来自 10 个种子、100 个标注组的离线评测：整体 P@10 从 0.190 提到 0.220，MRR 从 0.574 提到 0.599；在孤立种子上，扩散是一阶的四倍。阈值取 2–16 结果完全一致，不是精调出来的。
+
 ### 命令行
 
 | 子命令 | 作用 | 主要参数 |
@@ -211,6 +232,7 @@ print(result.ranking[:10])
 | `walk` | 从起点执行带温度的跳跃 | `-g` 图文件，`-s` 起点，`-n` 步数，`-t` 温度，`--seed` 种子 |
 | `cycles` | 枚举图中的闭环 | `-g` 图文件，`--max-length` 最大环长度 |
 | `diffuse` | 从种子扩散，输出全图相关度排序 | `-g` 图文件，`-s` 种子（可重复），`-k` 前 k 名，`--damping` 阻尼系数，`--include-seeds` 结果含种子 |
+| `related` | 查询最相关概念，自动选策略 | `-g` 图文件，`-s` 种子，`-k` 前 k 名，`--degree-threshold` 路由阈值，`--hub-penalty` 枢纽惩罚 |
 | `demo` | 用内置数据跑通全流程 | 无 |
 | `--version` | 打印版本号 | 无 |
 
@@ -333,6 +355,7 @@ leapgraph/
 │   │   ├── learning.py      # 共现 + NPMI 权重学习
 │   │   ├── walking.py       # 温度采样 + 随机游走
 │   │   ├── propagation.py   # 个性化 PageRank 扩散排序
+│   │   ├── relevance.py     # 按度数路由的相关概念查询
 │   │   └── cycles.py        # 环枚举 + 规范化去重
 │   ├── io/                  # 输入输出层
 │   │   ├── corpus.py        # 经验数据加载与清洗
@@ -340,7 +363,7 @@ leapgraph/
 │   │   └── serialize.py     # 图 JSON 读写与版本校验
 │   ├── service.py           # 应用层：LeapGraph 门面
 │   └── cli.py               # 适配层：命令行
-├── tests/                   # 136 项单元测试
+├── tests/                   # 162 项单元测试
 ├── docs/                    # 项目文档（见"文档导航"）
 ├── examples/                # 经验数据示例与端到端脚本
 ├── pyproject.toml           # 包元数据与构建配置
@@ -372,7 +395,7 @@ python -m pytest -q
 python -m pytest -q --cov=leapgraph --cov-report=term-missing
 ```
 
-当前状态：136 项测试全部通过，行覆盖率 96%（门槛 85%）。测试覆盖权重学习随数据变化、温度效应、种子复现、环去重与长度下限、数据清洗规则、序列化往返一致性、版本校验、端到端流程与命令行退出码、v0.2 稀有词修复的专项回归断言、文本摄入的切分、过滤、去重、窗口与文件编码，以及扩散的收敛、归一、悬挂节点、确定性与参数校验。摄入测试通过注入假分词器运行，未安装 jieba 时只跳过真实分词那两项。
+当前状态：162 项测试全部通过，行覆盖率 96%（门槛 85%）。测试覆盖权重学习随数据变化、温度效应、种子复现、环去重与长度下限、数据清洗规则、序列化往返一致性、版本校验、端到端流程与命令行退出码、v0.2 稀有词修复的专项回归断言、文本摄入的切分、过滤、去重、窗口与文件编码、全角字母数字归一（含中文标点不受影响）、扩散的收敛、归一、悬挂节点、确定性与参数校验，以及相关查询的路由分支、同分排序与参数校验。摄入测试通过注入假分词器运行，未安装 jieba 时只跳过真实分词那两项。
 
 ## 技术基线
 
@@ -384,7 +407,7 @@ python -m pytest -q --cov=leapgraph --cov-report=term-missing
 | 构建后端 | setuptools 68+ |
 | 布局 | src 布局 |
 | 架构 | 四层单向依赖 |
-| 版本 | v0.4.0 |
+| 版本 | v0.4.1 |
 
 ## 已知限制
 

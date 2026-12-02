@@ -8,6 +8,33 @@
 
 尚无变更。
 
+## [0.4.1] - 2026-12-02
+
+离线评测暴露了两件事：拉丁字母专名会整段消失，以及扩散并非在所有情况下都优于一阶排序。本次一并处理。
+
+### 新增
+
+- **`LeapGraph.related()`**：面向使用者的默认相关概念查询，按种子度数自动选策略——度数 ≥ `degree_threshold`（默认 4）时用一阶 NPMI 邻居排序，低于阈值时用 PPR 扩散并把分数除以 `度数^hub_penalty`。返回 `RelatedResult`，其中 `method` 明确标出走的是 `neighbors` 还是 `diffusion`，`seed_degree` 给出决策依据。
+- **`leapgraph.core.relevance` 模块**：`related_nodes()` 的纯函数实现，不修改图状态；排序键统一为（分数降序、名称升序），同分也稳定。
+- **`RelatedParams`**：`degree_threshold`、`damping`、`hub_penalty` 三项可调。
+- **`RelatedParameterError`**：种子不在图、阈值或惩罚为负、阻尼越界时抛出。
+- **`related` 子命令**：`-g` 图文件，`-s` 种子，`-k` 前 k 名，`--degree-threshold`，`--hub-penalty`。
+- **`ingest.normalize_fullwidth()`**：把全角数字与拉丁字母转半角，中文标点保持不动。
+
+### 修复
+
+- **全角字符导致概念消失**：`build_episodes()` 现在在切分前先做全角归一。此前《阿Q正传》全篇写作「阿Ｑ」（283 次、半角 0 次），jieba 会切成「阿」+「Ｑ」，两个 token 都被词性白名单丢弃，主角直接从图里消失。刻意不使用 `unicodedata.normalize("NFKC")`——它会把中文全角标点一并转成半角，导致 `split_units()` 的分句整体失效。
+
+### 变更
+
+- **版本**：0.4.0 → 0.4.1。纯新增与修复，`walk()`、`diffuse()`、`learn`、`cycles`、`ingest` 行为均未改变。
+- **测试**：162 项（新增 26 项），行覆盖率 96%，`core/relevance.py` 为 100%。新增覆盖全角归一（字母、数字、中文标点不受影响、归一时机在分词之前）、路由两条分支、阈值可配、同分按名称升序、种子剔除、确定性与参数校验。
+- **文档**：README 增补 `related()` 用法、路由依据与命令行参数；架构文档新增相关度查询流程；API 文档新增 `RelatedParams` / `RelatedResult` / `related()` 与 `normalize_fullwidth()`；数据模型文档同步新增结构与归一规则。
+
+### 依据
+
+路由阈值不是凭经验设定：在 24 万字小说语料（呐喊 + 彷徨 + 故事新编）、10 个种子、100 个标注组的离线评测中，一阶 NPMI 的 P@10 为 0.190，原始 PPR 为 0.170，按度数路由后为 0.220、MRR 0.599。阈值取 2 到 16 之间结果完全一致。评测语料与脚本不入仓库。
+
 ## [0.4.0] - 2026-12-02
 
 新增全图相关度排序：系统首次能回答"跟某个概念最相关的是哪些"，而不只是"跳了哪几步"。

@@ -7,7 +7,7 @@
 | 版本 | v1.0 |
 | 状态 | 评审稿 |
 | 生效日期 | 2026-12-01 |
-| 适用产品版本 | LeapGraph v0.1.0（设计基线）；v0.2.0 算法修订；v0.3.0 文本摄入；v0.4.0 扩散排序 |
+| 适用产品版本 | LeapGraph v0.1.0（设计基线）；v0.2.0 算法修订；v0.3.0 文本摄入；v0.4.0 扩散排序；v0.4.1 路由查询与字符归一 |
 
 ## 修订历史
 
@@ -15,6 +15,7 @@
 |---|---|---|---|
 | v1.0 | 2026-12-01 | 架构负责人 | 首版，覆盖 Python API 与命令行 |
 | v1.1 | 2026-12-02 | 架构负责人 | 对应 0.4.0：新增 DiffusionParams、DiffusionResult、`diffuse` 方法与命令 |
+| v1.2 | 2026-12-02 | 架构负责人 | 对应 0.4.1：新增 RelatedParams、RelatedResult、`related` 方法与命令、`normalize_fullwidth` |
 
 ## 1. 接口概览
 
@@ -147,6 +148,44 @@ class DiffusionResult:
 
 `top(k, exclude_seeds=True)` 返回前 k 名 `(节点, 分数)`。默认剔除种子——种子恒为第一名，不参与命中统计。
 
+### 2.8 RelatedParams（v0.4.1 新增）
+
+```python
+@dataclass(frozen=True)
+class RelatedParams:
+    degree_threshold: int = 4
+    damping: float = 0.85
+    hub_penalty: float = 0.5
+```
+
+| 字段 | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| `degree_threshold` | `int` | `4` | 度数达到该值时走一阶邻居排序，低于则走扩散补全 |
+| `damping` | `float` | `0.85` | 走扩散时的阻尼系数，须在 (0, 1) 内 |
+| `hub_penalty` | `float` | `0.5` | 扩散分数除以 `度数 ** hub_penalty`，用于压低枢纽词 |
+
+### 2.9 RelatedResult（v0.4.1 新增）
+
+```python
+@dataclass(frozen=True)
+class RelatedResult:
+    seed: str
+    method: str
+    seed_degree: int
+    scores: dict[str, float]
+    ranking: tuple[str, ...]
+
+    def top(self, k: int = 10) -> tuple[tuple[str, float], ...]: ...
+```
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `seed` | `str` | 查询的种子节点 |
+| `method` | `str` | 实际策略：`neighbors`（一阶）或 `diffusion`（扩散） |
+| `seed_degree` | `int` | 种子的连接度，即决定策略的那项指标 |
+| `scores` | `dict[str, float]` | 节点到相关度分数的映射 |
+| `ranking` | `tuple[str, ...]` | 按 (分数降序, 名称升序) 排列 |
+
 ## 3. Python API
 
 ### 3.1 导入方式
@@ -156,7 +195,7 @@ import leapgraph
 from leapgraph import LeapGraph, LearningParams, WalkParams
 ```
 
-`leapgraph.__all__` 包含：`LeapGraph`、`Edge`、`Graph`、`LeapGraphError`、`LearningParams`、`WalkParams`、`WalkResult`、`WalkStep`、`DiffusionParams`、`DiffusionResult`、`DiffusionParameterError`、`UnknownNodeError`、`CorpusError`、`VersionMismatchError`、`IngestError`、`IngestParams`、`learn_weights`、`random_walk`、`diffuse`、`find_cycles`、`build_episodes`、`ingest_file`。
+`leapgraph.__all__` 包含：`LeapGraph`、`Edge`、`Graph`、`LeapGraphError`、`LearningParams`、`WalkParams`、`WalkResult`、`WalkStep`、`DiffusionParams`、`DiffusionResult`、`DiffusionParameterError`、`RelatedParams`、`RelatedResult`、`RelatedParameterError`、`UnknownNodeError`、`CorpusError`、`VersionMismatchError`、`IngestError`、`IngestParams`、`learn_weights`、`random_walk`、`diffuse`、`related_nodes`、`find_cycles`、`build_episodes`、`ingest_file`、`normalize_fullwidth`。
 
 ### 3.2 LeapGraph 类
 
@@ -243,6 +282,40 @@ result = lg.diffuse(["月色", "思念"])
 print(result.ranking[:10])
 ```
 
+#### related（v0.4.1 新增）
+
+```python
+def related(
+    self,
+    seed: str,
+    params: RelatedParams | None = None,
+) -> RelatedResult
+```
+
+查询与种子最相关的概念，按种子度数自动选择排序策略。**这是面向使用者的推荐入口**，不必自己判断该用 `walk` 还是 `diffuse`。
+
+- 参数 `seed`：单个种子节点，须存在于图中。
+- 参数 `params`：路由参数，省略时用默认值（阈值 4、阻尼 0.85、惩罚 0.5）。
+- 返回：`RelatedResult`，`method` 字段说明走了哪条路由。
+- 异常：种子不在图中抛 `UnknownNodeError`；阈值或惩罚为负、阻尼越界抛 `RelatedParameterError`。
+
+策略选择依据（离线评测，24 万字小说语料、10 个种子、100 个标注组）：
+
+| 条件 | 策略 | P@10 |
+|---|---|---|
+| 度数 ≥ 4 | 一阶邻居按 NPMI 边权排序 | 0.190 |
+| 度数 < 4 | PPR 扩散，分数 ÷ 度数^0.5 | 0.133（孤立种子上） |
+| 路由后整体 | — | **0.220**，MRR 0.599 |
+
+示例：
+
+```python
+result = lg.related("闰土")
+print(result.method, result.seed_degree)   # neighbors 31
+for node, score in result.top(5):
+    print(f"{node}: {score:.6f}")
+```
+
 #### cycles
 
 ```python
@@ -300,7 +373,15 @@ def diffuse(
     seeds: str | Iterable[str],
     params: DiffusionParams | None = None,
 ) -> DiffusionResult
+
+def related_nodes(
+    graph: Graph,
+    seed: str,
+    params: RelatedParams | None = None,
+) -> RelatedResult
 ```
+
+`related_nodes()` 是 `LeapGraph.related()` 的纯函数实现：按种子度数选一阶排序或扩散补全，不修改图状态；种子不在图中、阈值或惩罚为负、阻尼越界时抛 `RelatedParameterError`。
 
 ### 3.4 I/O 函数
 
@@ -316,7 +397,10 @@ def ingest_file(path: str | Path, params: IngestParams | None = None,
                 tokenizer: Tokenizer | None = None) -> list[list[str]]
 def split_units(text: str, unit: str = "sentence") -> list[str]
 def load_stopwords(path: str | Path) -> frozenset[str]
+def normalize_fullwidth(text: str) -> str
 ```
+
+`normalize_fullwidth`（v0.4.1 新增）：把全角数字与拉丁字母转半角，中文全角标点保持原样。`build_episodes()` 会在切分前自动调用它——`阿Ｑ` 因此变成 `阿Q`，而 `，。：；！？` 不受影响（不使用 NFKC 的原因正在于此）。可以单独调用，用于预处理自己的文本。
 
 `build_episodes` 与 `ingest_file`（v0.3.0 新增）：
 
@@ -385,7 +469,22 @@ leapgraph diffuse -g graph.json -s 月色 [-s 思念] [-k 10] [--damping 0.85] [
 - 排名输出到 stdout，简要统计（节点数、迭代轮数、是否收敛）输出到 stderr。
 - 种子为空或不在图中时返回退出码 4。
 
-### 4.6 demo
+### 4.6 related（v0.4.1 新增）
+
+查询与某概念最相关的概念，自动选择排序策略。
+
+```bash
+leapgraph related -g graph.json -s 闰土 [-k 10] [--degree-threshold 4] [--hub-penalty 0.5]
+```
+
+- `-s/--seed`：种子概念，必须指定，只能一个。
+- `-k/--top`：输出前 k 名，默认 10。
+- `--degree-threshold`：度数达到该值时走一阶排序，默认 4。
+- `--hub-penalty`：扩散时按度数惩罚枢纽词的指数，默认 0.5。
+- 排名输出到 stdout；stderr 输出一行摘要，含种子度数、实际策略（一阶邻居 / 扩散补全）与候选数。
+- 种子不在图中返回退出码 4；参数非法同样返回 4。
+
+### 4.7 demo
 
 ```bash
 leapgraph demo
@@ -393,7 +492,7 @@ leapgraph demo
 
 使用内置示例数据依次执行学习、跳跃、闭环检测并打印结果，不需要外部文件。
 
-### 4.7 ingest（v0.3.0 新增）
+### 4.8 ingest（v0.3.0 新增）
 
 从纯文本提取概念片段。
 
@@ -422,6 +521,7 @@ leapgraph ingest -i notes.txt -o episodes.json \
 | `UnknownNodeError` | 起点不存在 | `walk` 传入未知节点 |
 | `InvalidParameterError` | 参数取值非法 | 温度 ≤ 0、步数非正 |
 | `DiffusionParameterError` | 扩散参数非法 | 种子为空或不在图中、阻尼不在 (0,1)、`max_iter` < 1 |
+| `RelatedParameterError` | 相关查询参数非法 | 种子不在图中、阈值为负、惩罚为负、阻尼不在 (0,1) |
 
 异常类均继承自 `LeapGraphError`（继承自 `Exception`），便于统一捕获。
 
