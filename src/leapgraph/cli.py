@@ -72,6 +72,10 @@ def build_parser() -> argparse.ArgumentParser:
         "--max-terms", type=int, default=0,
         help="单片段最大词数，0 不限；长文建议 20",
     )
+    p_ingest.add_argument(
+        "--keep-appendix", action="store_true",
+        help="不剥离文末注释区；默认会剥离（注疏本、校注本建议保持默认）",
+    )
     p_ingest.add_argument("--stopwords", help="自定义停用词文件，每行一个，追加到内置表")
     p_ingest.add_argument("--userdict", help="jieba 自定义词典，按行填写领域术语")
 
@@ -141,6 +145,7 @@ def cmd_ingest(args: argparse.Namespace) -> int:
         max_terms=args.max_terms,
         stopwords=stopwords,
         userdict=args.userdict,
+        strip_appendix=not args.keep_appendix,
     )
     episodes = ingest_file(args.input, params)
     if not episodes:

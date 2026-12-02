@@ -16,6 +16,7 @@ from leapgraph.io.ingest import (
     load_stopwords,
     normalize_fullwidth,
     split_units,
+    strip_appendix,
 )
 
 
@@ -143,6 +144,69 @@ class TestFullwidthNormalization:
         # 归一后「阿Q」是一个整体，不再是「阿」+「Q」两个 token
         eps = build_episodes("阿Ｑ 未庄", tokenizer=tok_n)
         assert eps == [["阿Q", "未庄"]]
+
+
+class TestAppendixStripping:
+    """文末注释剥离：只认「密集且成块」的编号注释，其余一律不动。"""
+
+    def test_plain_text_returns_unchanged(self):
+        text = "女娲忽然醒来了。\n伊似乎是从梦中惊醒的。\n"
+        assert strip_appendix(text) == text
+
+    def test_dense_appendix_at_tail_is_removed(self):
+        body = "女娲忽然醒来了。\n伊似乎是从梦中惊醒的。\n"
+        notes = (
+            "〔１〕本篇最初发表于一九二二年十二月一日《晨报四周纪念增刊》。\n"
+            "〔２〕女娲 神话传说中的人类始祖，见于《说文》等书。\n"
+            "〔３〕伊 指女娲，五四时期常以「伊」代「她」。\n"
+        )
+        assert strip_appendix(body + notes) == body
+
+    def test_inline_reference_marker_is_not_appendix(self):
+        # 正文硬换行把引用标记顶到行首，标记后紧跟的是句子而非注释
+        text = "〔２〕忽然醒来了，天地间还是一片混沌。\n伊揉一揉自己的眼睛。\n"
+        assert strip_appendix(text) == text
+
+    def test_two_entries_are_not_enough(self):
+        text = "正文一段，内容足够长。\n〔１〕注释一，长度足够。\n〔２〕注释二，长度足够。\n"
+        assert strip_appendix(text) == text
+
+    def test_text_that_is_all_appendix_is_left_alone(self):
+        # 没有正文可留时不动原文，避免把整篇删空
+        text = "〔１〕注释一，长度足够。\n〔２〕注释二，长度足够。\n〔３〕注释三，长度足够。\n"
+        assert strip_appendix(text) == text
+
+    @pytest.mark.parametrize("mark", ["〔１〕", "⑷", "①", "（⒑）", "（1）", "[1]"])
+    def test_supported_marker_forms(self, mark):
+        body = "正文内容足够长，可以保留下来。\n"
+        notes = "".join(f"{mark} 第{i}条注释，正文足够长。\n" for i in range(3))
+        assert strip_appendix(body + notes) == body
+
+    def test_build_episodes_strips_appendix_by_default(self):
+        body = "月色 思念 中秋\n"
+        notes = (
+            "〔１〕 本篇 最初 发表 于 晨报 增刊 上面\n"
+            "〔２〕 中秋 指 农历 八月 十五 这天\n"
+            "〔３〕 这里 还有 一条 足够 长 的 注释\n"
+        )
+        words = {w for ep in build_episodes(body + notes, tokenizer=tok_n) for w in ep}
+        assert "月色" in words
+        assert "增刊" not in words
+        assert "注释" not in words
+
+    def test_build_episodes_can_keep_appendix(self):
+        body = "月色 思念 中秋\n"
+        notes = (
+            "〔１〕 本篇 最初 发表 于 晨报 增刊 上面\n"
+            "〔２〕 中秋 指 农历 八月 十五 这天\n"
+            "〔３〕 这里 还有 一条 足够 长 的 注释\n"
+        )
+        words = {
+            w
+            for ep in build_episodes(body + notes, IngestParams(strip_appendix=False), tokenizer=tok_n)
+            for w in ep
+        }
+        assert "增刊" in words
 
 
 class TestFileIO:

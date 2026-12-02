@@ -155,6 +155,38 @@ class TestIngest:
         assert code == 2
         assert "未提取到任何片段" in capsys.readouterr().err
 
+    def test_ingest_strips_appendix_by_default(self, tmp_path):
+        pytest.importorskip("jieba")
+        src = tmp_path / "a.txt"
+        src.write_text(
+            "女娲醒来了，天地间一片混沌。\n"
+            "〔１〕本篇最初发表于《晨报四周纪念增刊》，署名鲁迅。\n"
+            "〔２〕女娲 神话传说中的人类始祖，见于《说文》等书。\n"
+            "〔３〕伊 指女娲，五四时期常以「伊」代「她」。\n",
+            encoding="utf-8",
+        )
+        out = tmp_path / "ep.json"
+        assert main(["ingest", "-i", str(src), "-o", str(out)]) == 0
+        flat = [w for e in json.loads(out.read_text(encoding="utf-8"))["episodes"] for w in e]
+        assert "女娲" in flat
+        assert "增刊" not in flat
+        assert "说文" not in flat
+
+    def test_ingest_keep_appendix_flag(self, tmp_path):
+        pytest.importorskip("jieba")
+        src = tmp_path / "a.txt"
+        src.write_text(
+            "女娲醒来了，天地间一片混沌。\n"
+            "〔１〕本篇最初发表于《晨报四周纪念增刊》，署名鲁迅。\n"
+            "〔２〕女娲 神话传说中的人类始祖，见于《说文》等书。\n"
+            "〔３〕伊 指女娲，五四时期常以「伊」代「她」。\n",
+            encoding="utf-8",
+        )
+        out = tmp_path / "ep.json"
+        assert main(["ingest", "-i", str(src), "-o", str(out), "--keep-appendix"]) == 0
+        flat = [w for e in json.loads(out.read_text(encoding="utf-8"))["episodes"] for w in e]
+        assert "增刊" in flat
+
     def test_ingest_missing_file_exit_code(self, tmp_path, capsys):
         code = main(["ingest", "-i", str(tmp_path / "nope.txt"), "-o", str(tmp_path / "x.json")])
         assert code == 2

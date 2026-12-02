@@ -30,6 +30,20 @@ _PARAGRAPH_END = re.compile(r"\n\s*\n")
 # 且会因大量重复成为伪枢纽。
 _NUMERIC = re.compile(r"^[〇零一二三四五六七八九十百千万亿两0-9０-９]+[年月日号时分秒点]?$")
 
+# 文末注释的编号标记。注疏本用过的形式并不统一，同一本书里也可能混用：
+# 《故事新编》用〔１〕，《呐喊》用（⒑）与⑷，另有全角方括号与圆括号数字。
+# \d 在 str 模式下已覆盖全角数字，无需单列。
+_APPENDIX_MARK = re.compile(
+    r"^(?:"
+    r"〔\d{1,2}〕"                    # 〔１〕
+    r"|[⑴-⒇⒈-⒛]"                    # ⑴…⒇ 与 ⒈…⒛
+    r"|[①-⑳]"                        # ① … ⑳
+    r"|[（(][⑴-⒇⒈-⒛][）)]"           # （⒑）（⒈）(⑴)
+    r"|[（(]\d{1,2}[）)]"              # （1） (12)
+    r"|[\[［]\d{1,2}[］\]]"            # [1] ［１］
+    r")"
+)
+
 # 全角 → 半角映射：只覆盖数字、大写字母、小写字母三段（U+FF10–FF19、
 # FF21–FF3A、FF41–FF5A），统一减去 0xFEE0 得到对应 ASCII。
 #
@@ -93,6 +107,9 @@ class IngestParams:
         max_terms: 单片段词数上限，0 表示不限制；超出时按窗口切分并保留重叠。
         stopwords: 停用词集合，与调用方追加的词表合并后生效。
         userdict: jieba 自定义词典路径，按每行 ``词 [词频] [词性]`` 格式；仅默认分词器使用。
+        strip_appendix: 是否剥离文末注释区，默认开启。对注疏本、校注本必要；
+            对普通文本是无操作（检测不到密集注释区即原样返回）。
+            关闭后注释里的书名、篇名会作为普通词参与共现。
     """
 
     unit: str = "sentence"
@@ -101,6 +118,7 @@ class IngestParams:
     max_terms: int = 0
     stopwords: frozenset[str] = field(default=DEFAULT_STOPWORDS)
     userdict: str | None = None
+    strip_appendix: bool = True
 
 
 def load_stopwords(path: str | Path) -> frozenset[str]:
@@ -127,6 +145,55 @@ def normalize_fullwidth(text: str) -> str:
     把「，。：；！？」一起转掉而破坏分句。
     """
     return text.translate(_FULLWIDTH_MAP)
+
+
+def _is_appendix_entry(line: str) -> bool:
+    """判断一行是否是文末注释条目的开头。
+
+    注释条目 = 编号标记 + 至少 4 个字的正文。要求正文长度是为了排除
+    正文中的引用标记（如「女娲〔２〕忽然醒来了」被硬换行顶到行首时，
+    标记后面紧跟的是句子而不是注释）。
+    """
+    s = line.strip()
+    if not _APPENDIX_MARK.match(s):
+        return False
+    rest = _APPENDIX_MARK.sub("", s, count=1).strip(" 　:：.、,，")
+    return len(rest) >= 4
+
+
+def strip_appendix(text: str) -> str:
+    """剥离文末成区块排布的学术注释，返回正文部分。
+
+    触发条件：文末存在连续 3 条以上编号注释，且注释区足够稠密
+    （平均每条注释不超过 6 个非空行）。任一条件不满足即原样返回。
+
+    为什么需要：注疏本语料常把注释整块排在文末，若不剥离，注释里的
+    书名、篇名、考证用语会作为普通词进入共现统计。实测《鲁迅全集》
+    中「记载」一度成为度 498 的枢纽词，任何种子扩散两步都会被拖进
+    注释语义。
+
+    保守性：只从文末往回找，不处理文首注释；检测不到密集注释区就
+    不动原文，因此对普通文本是无操作。
+
+    重要：本函数依赖原文的换行结构。若先做了段落合并（把连续行拼成一段），
+    注释条目会和正文黏在一起，逐行识别随即失效。因此必须在任何段落重组
+    之前调用，即 ``clean_md(strip_appendix(raw))`` 而非反过来。
+    """
+    lines = text.splitlines(keepends=True)
+    content_idx = [i for i, line in enumerate(lines) if line.strip()]
+    entries = [i for i in content_idx if _is_appendix_entry(lines[i])]
+    if len(entries) < 3:
+        return text
+
+    for start in entries:
+        # 第一行就是注释：说明没有正文可留，多半是识别失败，跳过。
+        if start == content_idx[0]:
+            continue
+        tail = [i for i in content_idx if i >= start]
+        n_entries = sum(1 for i in tail if _is_appendix_entry(lines[i]))
+        if n_entries >= 3 and len(tail) / n_entries <= 6:
+            return "".join(lines[:start])
+    return text
 
 
 def split_units(text: str, unit: str = "sentence") -> list[str]:
@@ -213,6 +280,8 @@ def build_episodes(
 
     # 先归一再切分：全角字母若留到分词阶段，会被拆成单字符 token 并遭词性过滤。
     text = normalize_fullwidth(text)
+    if params.strip_appendix:
+        text = strip_appendix(text)
 
     episodes: list[list[str]] = []
     for unit_text in split_units(text, params.unit):

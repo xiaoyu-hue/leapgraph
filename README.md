@@ -3,7 +3,7 @@
 > 从经验数据中学习概念关联、执行带温度的随机跳跃、并检测闭环的 Python 算法库。核心零依赖，扩散可选加速。
 
 ![Python](https://img.shields.io/badge/Python-3.11%20to%203.15-blue)
-![版本](https://img.shields.io/badge/version-0.5.1-green)
+![版本](https://img.shields.io/badge/version-0.6.0-green)
 ![测试](https://img.shields.io/badge/tests-178%20passed-brightgreen)
 ![覆盖率](https://img.shields.io/badge/coverage-95%25-brightgreen)
 ![依赖](https://img.shields.io/badge/core%20deps-none-brightgreen)
@@ -41,7 +41,7 @@ LeapGraph 解决一个具体问题：给定一批"哪些概念曾一起出现"�
 
 ## 核心特性
 
-- **文本摄入**：`ingest` 子命令把纯文本切成概念片段——按句或按段切分、jieba 词性分词、停用词与词性双过滤、片段内去重，输出可直接交给 `learn` 的经验数据。分词器可替换，核心库仍保持零依赖。
+- **文本摄入**：`ingest` 子命令把纯文本切成概念片段——文末注释自动剥离、按句或按段切分、jieba 词性分词、停用词与词性双过滤、片段内去重，输出可直接交给 `learn` 的经验数据。分词器可替换，核心库仍保持零依赖。
 - **数据驱动的权重学习**：以共现统计与 NPMI（归一化点互信息）计算边权，权重稳定在 [0,1]，支持加一平滑、权重下限与共现次数下限过滤；只同框一次的偶然搭配不会建边。
 - **带温度的跳跃**：以 softmax 按边权采样下一步；温度越低越接近确定性选择，越高越随机，用单一参数刻画"逻辑"与"跳跃"之间的过渡。
 - **可解释的每一步**：一次游走不仅返回路径，还记录每一步所有候选节点的采样概率与实际选择，便于解释"为什么这样跳"。
@@ -166,7 +166,7 @@ pip install -e ".[dev]"
 
 ```bash
 leapgraph --version
-# 预期输出：leapgraph 0.5.1
+# 预期输出：leapgraph 0.6.0
 ```
 
 `leapgraph` 命令由 `pyproject.toml` 中的 `[project.scripts]` 注册；若命令未出现在 PATH 中，可用 `python -m leapgraph.cli` 等价调用。
@@ -285,7 +285,7 @@ for node, score in result.top(10):
 
 | 子命令 | 作用 | 主要参数 |
 |---|---|---|
-| `ingest` | 从纯文本提取概念片段 | `-i` 输入文本，`-o` 输出 JSON，`--unit` 切分单位（sentence/paragraph），`--no-pos` 关闭词性过滤，`--min-length` 词长下限，`--max-terms` 单片段词数上限，`--stopwords` 追加停用词，`--userdict` 自定义词典 |
+| `ingest` | 从纯文本提取概念片段 | `-i` 输入文本，`-o` 输出 JSON，`--unit` 切分单位（sentence/paragraph），`--no-pos` 关闭词性过滤，`--min-length` 词长下限，`--max-terms` 单片段词数上限，`--keep-appendix` 保留文末注释，`--stopwords` 追加停用词，`--userdict` 自定义词典 |
 | `learn` | 从经验数据学习并保存图 | `-i` 输入 JSON，`-o` 输出 JSON，`--no-smoothing` 关闭平滑，`--min-cooccurrence` 共现次数下限（默认 2） |
 | `walk` | 从起点执行带温度的跳跃 | `-g` 图文件，`-s` 起点，`-n` 步数，`-t` 温度，`--seed` 种子 |
 | `cycles` | 枚举图中的闭环 | `-g` 图文件，`--max-length` 最大环长度 |
@@ -473,7 +473,7 @@ python -m pytest -q --cov=leapgraph --cov-report=term-missing
 | 布局 | src 布局，含 `py.typed` |
 | 架构 | 四层单向依赖 |
 | CI | GitHub Actions：3 平台 × 5 版本 + 加速后端 + 类型检查 + 打包验证 |
-| 版本 | v0.5.1 |
+| 版本 | v0.6.0 |
 
 ### 性能
 
@@ -497,8 +497,8 @@ python -m pytest -q --cov=leapgraph --cov-report=term-missing
 - **跳跃的局部性**：游走按边权采样，没有"避免重复访问"的机制，在稠密三角上容易打转。这是算法当前形态的固有行为。
 - **纯 Python 扩散慢**：不装 `[fast]` 时，5,000 节点以上的图单次查询需要 1 秒级。交互式使用建议装 `[fast]`。
 - **跨后端不保证逐位相等**：两条实现数学等价，但浮点累加顺序不同，分数差在 1e-16 量级，同分节点可能换位。需要严格复现时固定 `backend`。
-- **低频专名会被阈值整条删掉**：`min_cooccurrence=2` 要求一对概念至少共现两次。全篇只出现一两次的概念因此连边都不会有——《铸剑》的「眉间尺」「干将」「莫邪」「黑色人」全部不在图里，实测 65 个专名有 33 个缺席。而对"关联探索"来说，最有辨识度的往往正是低频词。
-- **注释文字会混进语料**：`.md` 源文件中的作者注释与引文段落没有被剥离，会作为正文参与共现计算。「天柱」在图里的三条边全部来自《补天》的注释，而非小说正文。
+- **低频专名仍需人工补词典**：`min_cooccurrence=2` 要求一对概念至少共现两次，全篇只出现一两次的概念连边都不会有；jieba 还会把未登录的专名切碎——「眉间尺」曾被稳定切成「眉间」33 次，名字里的「尺」直接消失。补词典后这类词可以进图，但只存在于注释里的名字（如《铸剑》的「干将」「莫邪」）在注释被剥离后仍会缺席——这是正确行为，不是缺陷。
+- **只剥离文末注释，不管文首**：`strip_appendix` 从文末往回找密集注释区，判据不满足即原样返回。文首的题记、独立成篇的序言与目录文件不在处理范围内，多篇文集需要调用方自行排除。实测中《呐喊》目录、《呐喊》自序、《故事新编》序言三篇都属于此类，混入后会污染主题关联（「女娲」的邻居里一度出现「题材」「试作」「弗罗特说」，全部来自鲁迅的创作自述）。
 
 ### 版本支持策略
 

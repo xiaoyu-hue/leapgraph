@@ -35,10 +35,11 @@ from leapgraph.io.ingest import (
     build_episodes,
     ingest_file,
     normalize_fullwidth,
+    strip_appendix,
 )
 from leapgraph.io.serialize import VersionMismatchError
 
-__version__ = "0.5.1"
+__version__ = "0.6.0"
 
 __all__ = [
     "DiffusionParams",
@@ -71,4 +72,5 @@ __all__ = [
     "build_episodes",
     "ingest_file",
     "normalize_fullwidth",
+    "strip_appendix",
 ]
