@@ -3,7 +3,7 @@
 > 从经验数据中学习概念关联、执行带温度的随机跳跃、并检测闭环的 Python 算法库。核心零依赖，扩散可选加速。
 
 ![Python](https://img.shields.io/badge/Python-3.11%20to%203.15-blue)
-![版本](https://img.shields.io/badge/version-0.6.0-green)
+![版本](https://img.shields.io/badge/version-0.6.1-green)
 ![测试](https://img.shields.io/badge/tests-193%20passed-brightgreen)
 ![覆盖率](https://img.shields.io/badge/coverage-95%25-brightgreen)
 ![依赖](https://img.shields.io/badge/core%20deps-none-brightgreen)
@@ -168,7 +168,7 @@ pip install -e ".[dev]"
 
 ```bash
 leapgraph --version
-# 预期输出：leapgraph 0.6.0
+# 预期输出：leapgraph 0.6.1
 ```
 
 `leapgraph` 命令由 `pyproject.toml` 中的 `[project.scripts]` 注册；若命令未出现在 PATH 中，可用 `python -m leapgraph.cli` 等价调用。
@@ -475,11 +475,11 @@ python -m pytest -q --cov=leapgraph --cov-report=term-missing
 | 布局 | src 布局，含 `py.typed` |
 | 架构 | 四层单向依赖 |
 | CI | GitHub Actions：3 平台 × 5 版本 + 加速后端 + 类型检查 + 打包验证 |
-| 版本 | v0.6.0 |
+| 版本 | v0.6.1 |
 
 ### 性能
 
-扩散是唯一的重计算路径。在 **v0.6.0 的图**（5,175 节点、26,921 边，鲁迅小说集）上取 5 个种子实测均值：
+扩散是唯一的重计算路径。在**当前默认图**（5,175 节点、26,921 边，鲁迅小说集，v0.6.0 起建图行为未变）上取 5 个种子实测均值：
 
 | 后端 | 单次查询 | 相对速度 | 说明 |
 |---|---|---|---|

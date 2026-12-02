@@ -4,7 +4,9 @@
 
 格式遵循 [Keep a Changelog 1.1.0](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循[语义化版本 2.0.0](https://semver.org/lang/zh-CN/spec/v2.0.0.html)。每条变更按类型归类：新增（Added）、变更（Changed）、修复（Fixed）、废弃（Deprecated）、移除（Removed）、安全（Security）。版本按时间倒序排列。
 
-## [Unreleased]
+## [0.6.1] - 2026-12-02
+
+这一版只改文档与评测资产，算法与公开 API 零改动。起因是 0.6.0 发布后发现 README 的评测数字与当前默认图对不上，且支撑那些数字的语料、标注、脚本都不在仓库——任何人都无法复现，包括我们自己。
 
 ### 新增
 
