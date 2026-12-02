@@ -1,9 +1,9 @@
 # LeapGraph
 
-> 从经验数据中学习概念关联、执行带温度的随机跳跃、并检测闭环的零依赖 Python 算法库。
+> 从经验数据中学习概念关联、执行带温度的随机跳跃、并检测闭环的 Python 算法库。核心零依赖，扩散可选加速。
 
 ![Python](https://img.shields.io/badge/Python-3.11%20to%203.15-blue)
-![版本](https://img.shields.io/badge/version-0.5.0-green)
+![版本](https://img.shields.io/badge/version-0.5.1-green)
 ![测试](https://img.shields.io/badge/tests-178%20passed-brightgreen)
 ![覆盖率](https://img.shields.io/badge/coverage-95%25-brightgreen)
 ![依赖](https://img.shields.io/badge/core%20deps-none-brightgreen)
@@ -16,6 +16,7 @@
 - [项目简介](#项目简介)
 - [核心特性](#核心特性)
 - [快速开始](#快速开始)
+- [效果与边界](#效果与边界)
 - [安装](#安装)
 - [使用指南](#使用指南)
   - [Python API](#python-api)
@@ -27,6 +28,7 @@
 - [开发与测试](#开发与测试)
 - [技术基线](#技术基线)
 - [已知限制](#已知限制)
+- [致谢](#致谢)
 - [许可与署名](#许可与署名)
 
 ## 项目简介
@@ -47,13 +49,13 @@ LeapGraph 解决一个具体问题：给定一批"哪些概念曾一起出现"�
 - **按度数路由的相关查询**：`related()` 按种子连接度自动在「一阶邻居排序」与「扩散补全」之间切换。种子周围信息足够时信一阶，孤立时才动用多跳——这条规则来自离线评测，不是拍脑袋。
 - **健壮的文本摄入**：全角字母数字在分词前统一转半角（`阿Ｑ` → `阿Q`），中文标点原样保留，避免"主角进不了图"这类静默失败。
 - **闭环检测**：枚举图中的简单环（长度下限为 3，排除 A→B→A 的往返），按节点序列规范化去重，可设最大环长度。
-- **零第三方依赖**：仅使用 Python 标准库，无运行时依赖，便于审计与部署。
+- **核心零第三方依赖**：默认安装只用 Python 标准库；`[fast]` 与 `[ingest]` 是可选加速层，不装也能跑完整流程。
 - **双入口**：Python API 与命令行共享同一套应用层逻辑，行为一致。
 - **可复现**：随机种子外部注入，固定种子后游走结果完全一致。
 
 ## 快速开始
 
-三步跑通完整流程（需 Python 3.15 及以上）：
+三步跑通完整流程（需 Python 3.11 及以上）：
 
 ```bash
 # 1. 安装（要从纯文本摄入概念时加 [ingest]）
@@ -95,6 +97,37 @@ leapgraph learn -i examples/episodes.json -o graph.json
   ...
 ```
 
+## 效果与边界
+
+这一节回答一个库通常回避的问题：**它到底准不准。**
+
+### 实测数字
+
+在鲁迅小说集（24 万字 → 5,346 个概念、79,340 条边）上，取 10 个人物与物件做种子，人工标注 100 组"应该相关"的概念，比较各方法返回的前 10 名：
+
+| 方法 | P@10 | MRR |
+|---|---|---|
+| 共现次数排序 | 0.160 | 0.450 |
+| NPMI 一阶邻居 | 0.190 | 0.574 |
+| 随机游走落点统计 | 0.080 | 0.270 |
+| PPR 扩散 | 0.170 | 0.362 |
+| PPR ÷ 度数^0.5 | 0.120 | 0.238 |
+| **按度数路由（`related()` 默认）** | **0.220** | **0.599** |
+
+**P@10 = 0.220 是什么意思**：给出 10 个推荐，平均 2.2 个被标注者认可。这是**探索工具**的精度，不是知识图谱的精度——它适合"给我几个方向去翻原文"，不适合直接当答案用。
+
+### 三个必须知道的限制
+
+1. **样本小、未经 held-out**。10 个种子、100 个判断，95% 置信区间约 ±0.08；路由阈值又是从同一批种子上选出来的，存在过拟合。第二批盲测（19 个新种子、408 个候选，换到《故事新编》）已备好，尚未完成标注。
+2. **只在一种文体上验证过**。数字全部来自鲁迅小说集。换到技术文档、笔记、论文，结果会变，方向未知。
+3. **规模上限未知**。5,346 节点是实测过的最大规模。十万节点时内存占用、迭代收敛速度、矩阵缓存是否仍然有效，都没有测过。
+
+### 什么时候不该用它
+
+- 需要**确定性答案**的场景（医疗、法律、事实核查）——它产出的是联想，不是事实
+- 语料不足万字——边太稀，跳跃会在两三个节点之间打转
+- 需要**跨语言**或**跨领域**关联——当前没有证据支持
+
 ## 安装
 
 ### 环境要求
@@ -107,7 +140,7 @@ leapgraph learn -i examples/episodes.json -o graph.json
 
 ```bash
 pip install leapgraph                  # 零依赖，任何环境都能装
-pip install "leapgraph[fast]"          # + numpy/scipy，扩散快约 90 倍
+pip install "leapgraph[fast]"          # + numpy/scipy，扩散快约 100 倍
 pip install "leapgraph[ingest]"        # + jieba，从纯文本建图
 pip install "leapgraph[fast,ingest]"   # 两者都要
 pip install "leapgraph[dev]"           # 开发：测试、覆盖率、类型检查
@@ -117,10 +150,10 @@ pip install "leapgraph[dev]"           # 开发：测试、覆盖率、类型检
 |---|---|---|---|
 | 默认 | 仅标准库 | 纯 Python | 嵌入式、审计环境、PyPy、Alpine |
 | `[fast]` | numpy + scipy | CSR 稀疏矩阵 | 服务端、批量查询、大图 |
-| `[ingest]` | jieba | 同左 | 从中文文本建图 |
+| `[ingest]` | jieba | 不变（取决于是否另装 `[fast]`） | 从中文文本建图 |
 
 扩展层是**可选加速**，不是功能前置：没装 numpy/scipy 时 `diffuse()` 自动退回纯 Python，
-结果一致（归一化分数差 < 1e-6），只是慢。返回值里的 `backend` 字段会告诉你实际走了哪条路。
+结果一致（归一化分数差在 1e-16 量级），只是慢。返回值里的 `backend` 字段会告诉你实际走了哪条路。
 
 ### 从源码安装
 
@@ -133,7 +166,7 @@ pip install -e ".[dev]"
 
 ```bash
 leapgraph --version
-# 预期输出：leapgraph 0.5.0
+# 预期输出：leapgraph 0.5.1
 ```
 
 `leapgraph` 命令由 `pyproject.toml` 中的 `[project.scripts]` 注册；若命令未出现在 PATH 中，可用 `python -m leapgraph.cli` 等价调用。
@@ -151,8 +184,10 @@ pip install -e ".[ingest]"
 ### 安装测试依赖（可选）
 
 ```bash
-pip install -e ".[test]"
+pip install -e ".[dev]"
 ```
+
+`[test]` 只含 pytest 与 jieba，够跑功能测试；要执行下文的覆盖率统计与类型检查，必须用 `[dev]`（它额外装了 pytest-cov 与 mypy）。
 
 ## 使用指南
 
@@ -244,6 +279,8 @@ for node, score in result.top(10):
 
 这条规则来自 10 个种子、100 个标注组的离线评测：整体 P@10 从 0.190 提到 0.220，MRR 从 0.574 提到 0.599；在孤立种子上，扩散是一阶的四倍。阈值取 2–16 结果完全一致，不是精调出来的。
 
+> **这组数字未经 held-out 验证。** 阈值正是从这 10 个种子上选出来的，存在过拟合可能；10 个种子时 P@10 的 95% 置信区间约 ±0.08，精度只够判断数量级。第二批盲测（19 个新种子、408 个候选，换到《故事新编》）已备好，尚未完成标注。详见[效果与边界](#效果与边界)。
+
 ### 命令行
 
 | 子命令 | 作用 | 主要参数 |
@@ -294,13 +331,17 @@ $ leapgraph walk -g graph.json -s 月色 -n 5 -t 1.0 --seed 42
 月色 → 思念 → 中秋 → 思念 → 中秋 → 月色
   第1步 月色: [中秋=0.432, 思念=0.568] → 选 思念
   第2步 思念: [中秋=0.432, 月色=0.568] → 选 中秋
-  ...
+  第3步 中秋: [思念=0.500, 月色=0.500] → 选 思念
+  第4步 思念: [中秋=0.432, 月色=0.568] → 选 中秋
+  第5步 中秋: [思念=0.500, 月色=0.500] → 选 月色
 
 $ leapgraph cycles -g graph.json --max-length 3
 发现 5 个闭环：
   中秋 → 思念 → 月色 → 中秋
   大树 → 家 → 房屋 → 大树
-  ...
+  大树 → 家 → 木材 → 大树
+  大树 → 房屋 → 木材 → 大树
+  家 → 房屋 → 木材 → 家
 ```
 
 **退出码**：0 成功；1 未预期错误；2 输入数据或参数错误；3 图文件版本不兼容；4 起点不在图中。脚本可直接依赖退出码做自动化判断。
@@ -432,7 +473,7 @@ python -m pytest -q --cov=leapgraph --cov-report=term-missing
 | 布局 | src 布局，含 `py.typed` |
 | 架构 | 四层单向依赖 |
 | CI | GitHub Actions：3 平台 × 5 版本 + 加速后端 + 类型检查 + 打包验证 |
-| 版本 | v0.5.0 |
+| 版本 | v0.5.1 |
 
 ### 性能
 
@@ -456,6 +497,8 @@ python -m pytest -q --cov=leapgraph --cov-report=term-missing
 - **跳跃的局部性**：游走按边权采样，没有"避免重复访问"的机制，在稠密三角上容易打转。这是算法当前形态的固有行为。
 - **纯 Python 扩散慢**：不装 `[fast]` 时，5,000 节点以上的图单次查询需要 1 秒级。交互式使用建议装 `[fast]`。
 - **跨后端不保证逐位相等**：两条实现数学等价，但浮点累加顺序不同，分数差在 1e-16 量级，同分节点可能换位。需要严格复现时固定 `backend`。
+- **低频专名会被阈值整条删掉**：`min_cooccurrence=2` 要求一对概念至少共现两次。全篇只出现一两次的概念因此连边都不会有——《铸剑》的「眉间尺」「干将」「莫邪」「黑色人」全部不在图里，实测 65 个专名有 33 个缺席。而对"关联探索"来说，最有辨识度的往往正是低频词。
+- **注释文字会混进语料**：`.md` 源文件中的作者注释与引文段落没有被剥离，会作为正文参与共现计算。「天柱」在图里的三条边全部来自《补天》的注释，而非小说正文。
 
 ### 版本支持策略
 
@@ -466,6 +509,29 @@ python -m pytest -q --cov=leapgraph --cov-report=term-missing
 | 3.10 | **不支持**，已于 2026 年 10 月停止安全更新 |
 | 版本号 | 语义化版本；0.x 期间次版本号可能含破坏性变更，会在 CHANGELOG 标注 |
 | 弃用 | 先标注 `Deprecated` 并保留至少一个次版本，再移除 |
+
+## 致谢
+
+这个库的每一块都建在别人的工作上。
+
+### 算法
+
+- **PageRank**：Sergey Brin & Lawrence Page, *The Anatomy of a Large-Scale Hypertextual Web Search Engine*, 1998
+- **个性化 PageRank / 重启随机游走**：Reid Andersen, Fan Chung & Kevin Lang, *Local Graph Partitioning using PageRank Vectors*, 2006
+- **归一化点互信息（NPMI）**：Gerlof Bouma, *Normalized (Pointwise) Mutual Information in Collocation Extraction*, 2009
+- **幂迭代求解主特征向量**：数值线性代数的标准方法
+
+### 依赖
+
+- [jieba](https://github.com/fxsjy/jieba)（孙君意，MIT 许可）——中文分词
+- [NumPy](https://numpy.org/) 与 [SciPy](https://scipy.org/)（BSD-3-Clause）——稀疏矩阵与迭代求解
+- [pytest](https://pytest.org/)、[mypy](https://mypy-lang.org/)——测试与类型检查
+- [GitHub Actions](https://github.com/features/actions)——多平台多版本持续集成
+
+### 数据
+
+- 鲁迅作品已进入公共领域，仅用于本地的效果验证。语料与评测脚本不入库，仓库中只保留结论与复现方法。
+- 默认停用词表为项目自建，只收虚词与语义空壳词，未引用外部词表。
 
 ## 许可与署名
 
