@@ -1,0 +1,18 @@
+{
+  "corpus_chars": 197113,
+  "corpus_sha256": "d4ae11247c2f7b37b52072824c4ddfce462ee02ea773a4f8e2dafac9e14671f9",
+  "skipped_meta_files": [
+    "呐喊/《呐喊》目录",
+    "呐喊/《呐喊》自序",
+    "故事新编/序言"
+  ],
+  "episodes": 3595,
+  "nodes": 5175,
+  "edges": 26921,
+  "ingest_params": {
+    "unit": "paragraph",
+    "max_terms": 20,
+    "strip_appendix": true,
+    "min_cooccurrence": 2
+  }
+}

@@ -1,0 +1,47 @@
+[
+  {
+    "target_nodes": 10000,
+    "nodes": 10000,
+    "edges": 95000,
+    "episodes": 1500,
+    "build_seconds": 0.187,
+    "build_rss_mb": 37.0,
+    "python_seconds": 0.047,
+    "python_iterations": 9,
+    "python_converged": true,
+    "scipy_seconds": 0.294,
+    "scipy_iterations": 9,
+    "scipy_converged": true,
+    "peak_rss_mb": 87.4
+  },
+  {
+    "target_nodes": 50000,
+    "nodes": 50000,
+    "edges": 475000,
+    "episodes": 7500,
+    "build_seconds": 1.023,
+    "build_rss_mb": 180.6,
+    "python_seconds": 0.276,
+    "python_iterations": 9,
+    "python_converged": true,
+    "scipy_seconds": 0.482,
+    "scipy_iterations": 9,
+    "scipy_converged": true,
+    "peak_rss_mb": 241.4
+  },
+  {
+    "target_nodes": 100000,
+    "nodes": 100000,
+    "edges": 950000,
+    "episodes": 15000,
+    "build_seconds": 2.356,
+    "build_rss_mb": 334.9,
+    "python_seconds": 0.721,
+    "python_iterations": 9,
+    "python_converged": true,
+    "scipy_seconds": 0.862,
+    "scipy_iterations": 9,
+    "scipy_converged": true,
+    "peak_rss_mb": 431.1
+  }
+]
