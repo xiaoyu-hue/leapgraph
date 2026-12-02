@@ -4,7 +4,7 @@
 
 ![Python](https://img.shields.io/badge/Python-3.11%20to%203.15-blue)
 ![版本](https://img.shields.io/badge/version-0.6.0-green)
-![测试](https://img.shields.io/badge/tests-178%20passed-brightgreen)
+![测试](https://img.shields.io/badge/tests-193%20passed-brightgreen)
 ![覆盖率](https://img.shields.io/badge/coverage-95%25-brightgreen)
 ![依赖](https://img.shields.io/badge/core%20deps-none-brightgreen)
 ![CI](https://github.com/xiaoyu-hue/leapgraph/actions/workflows/ci.yml/badge.svg)
@@ -426,7 +426,7 @@ leapgraph/
 │   ├── service.py           # 应用层：LeapGraph 门面
 │   ├── cli.py               # 适配层：命令行
 │   └── py.typed             # PEP 561 类型标记，下游可获类型提示
-├── tests/                   # 178 项单元测试
+├── tests/                   # 193 项单元测试
 ├── .github/workflows/       # CI：3 平台 × 5 版本 + 加速后端 + 打包验证
 ├── docs/                    # 项目文档（见"文档导航"）
 ├── examples/                # 经验数据示例与端到端脚本
@@ -459,7 +459,7 @@ python -m pytest -q
 python -m pytest -q --cov=leapgraph --cov-report=term-missing
 ```
 
-当前状态：178 项测试全部通过（纯 Python 环境 171 通过 + 7 项快路径测试跳过），有 scipy 时覆盖率 95%、无 scipy 时 87%（门槛 85%）。测试覆盖权重学习随数据变化、温度效应、种子复现、环去重与长度下限、数据清洗规则、序列化往返一致性、版本校验、端到端流程与命令行退出码、v0.2 稀有词修复的专项回归断言、文本摄入的切分、过滤、去重、窗口与文件编码、全角字母数字归一（含中文标点不受影响）、扩散的收敛、归一、悬挂节点、确定性与参数校验，相关查询的路由分支、同分排序与参数校验，以及双后端一致性、降级行为与矩阵缓存失效。摄入测试通过注入假分词器运行，未安装 jieba 时只跳过真实分词那两项。
+当前状态：193 项测试全部通过（纯 Python 环境 186 通过 + 7 项快路径测试跳过），有 scipy 时覆盖率 95%、无 scipy 时 88%（门槛 85%）。测试覆盖权重学习随数据变化、温度效应、种子复现、环去重与长度下限、数据清洗规则、序列化往返一致性、版本校验、端到端流程与命令行退出码、v0.2 稀有词修复的专项回归断言、文本摄入的切分、过滤、去重、窗口与文件编码、全角字母数字归一（含中文标点不受影响）、扩散的收敛、归一、悬挂节点、确定性与参数校验，相关查询的路由分支、同分排序与参数校验，以及双后端一致性、降级行为与矩阵缓存失效。摄入测试通过注入假分词器运行，未安装 jieba 时只跳过真实分词那两项。
 
 ## 技术基线
 
