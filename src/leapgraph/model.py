@@ -97,6 +97,8 @@ class DiffusionResult:
         ranking: 按分数降序排列的节点元组，同分按名称升序，保证确定性。
         iterations: 实际迭代轮数。
         converged: 是否在 max_iter 内达到 tol。
+        backend: 实际使用的计算后端，"python" 或 "scipy"（v0.5.0 新增）。
+            两者排序结果一致，仅速度不同；暴露出来便于排查环境问题。
     """
 
     seeds: tuple[str, ...]
@@ -104,6 +106,7 @@ class DiffusionResult:
     ranking: tuple[str, ...]
     iterations: int
     converged: bool
+    backend: str = "python"
 
     def top(
         self, k: int, exclude_seeds: bool = True
@@ -208,13 +211,21 @@ class Graph:
     二者在 add_edge 时同步更新，保证一致性。
     """
 
-    __slots__ = ("nodes", "edges", "adjacency", "_cooccurrence")
+    __slots__ = ("nodes", "edges", "adjacency", "_cooccurrence", "_version", "__weakref__")
 
     def __init__(self) -> None:
         self.nodes: set[str] = set()
         self.edges: dict[tuple[str, str], float] = {}
         self.adjacency: dict[str, dict[str, float]] = {}
         self._cooccurrence: dict[tuple[str, str], int] = {}
+        # 每次结构变更递增。上层（如稀疏矩阵缓存）可据此判断缓存是否过期，
+        # 避免每次查询都重建；__weakref__ 让缓存能在图被回收时自动释放。
+        self._version: int = 0
+
+    @property
+    def version(self) -> int:
+        """结构版本号，每次 add_edge 递增；只增不减，仅供缓存失效判断。"""
+        return self._version
 
     def add_edge(self, a: str, b: str, weight: float, cooccurrence: int) -> None:
         """添加或更新一条无向边，并同步维护节点集与邻接表。
@@ -228,6 +239,7 @@ class Graph:
         self._cooccurrence[key] = cooccurrence
         self.adjacency.setdefault(a, {})[b] = weight
         self.adjacency.setdefault(b, {})[a] = weight
+        self._version += 1
 
     def neighbors(self, node: str) -> dict[str, float]:
         """返回节点的邻接字典；节点不存在时返回空字典。"""

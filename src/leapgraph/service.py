@@ -73,18 +73,27 @@ class LeapGraph:
         self,
         seeds: str | list[str],
         params: DiffusionParams | None = None,
+        backend: str | None = None,
     ) -> DiffusionResult:
         """从种子出发做个性化 PageRank，返回全图相关度排序。
 
         与 walk() 的区别：walk() 给出一条可解释的随机路径（采样语义），
         diffuse() 给出全图每个节点的相关度分数与稳定排序（打分语义）。
         要做"最相关的 10 个概念"，用 diffuse()。
+
+        backend 取 "python" / "scipy" / "auto"（v0.5.0 新增）：None 时按环境
+        变量与可用依赖自动选择，结果中的 ``backend`` 字段会告知实际走了哪条。
         """
         if params is None:
             params = DiffusionParams()
-        return diffuse(self.graph, seeds, params)
+        return diffuse(self.graph, seeds, params, backend)
 
-    def related(self, seed: str, params: RelatedParams | None = None) -> RelatedResult:
+    def related(
+        self,
+        seed: str,
+        params: RelatedParams | None = None,
+        backend: str | None = None,
+    ) -> RelatedResult:
         """查询与某个概念最相关的概念，自动选择排序策略。
 
         这是面向使用者的默认入口，取代了"自己判断该用 walk 还是 diffuse"。
@@ -97,7 +106,7 @@ class LeapGraph:
         if not self.graph.has_node(seed):
             available = ", ".join(sorted(self.graph.nodes)) or "（空）"
             raise UnknownNodeError(f"起点 {seed!r} 不在图中；可用起点: {available}")
-        return related_nodes(self.graph, seed, params)
+        return related_nodes(self.graph, seed, params, backend)
 
     def save(self, path: str | Path) -> None:
         """保存图与学习参数。"""

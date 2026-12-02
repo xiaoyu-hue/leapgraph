@@ -18,7 +18,13 @@ from leapgraph.model import (
 )
 from leapgraph.core.cycles import find_cycles
 from leapgraph.core.learning import learn_weights
-from leapgraph.core.propagation import DiffusionParameterError, diffuse
+from leapgraph.core.propagation import (
+    BACKEND_ENV,
+    DiffusionParameterError,
+    diffuse,
+    reset_backend_cache,
+    resolve_backend,
+)
 from leapgraph.core.relevance import RelatedParameterError, related_nodes
 from leapgraph.core.walking import random_walk
 from leapgraph.service import LeapGraph, UnknownNodeError
@@ -32,7 +38,7 @@ from leapgraph.io.ingest import (
 )
 from leapgraph.io.serialize import VersionMismatchError
 
-__version__ = "0.4.1"
+__version__ = "0.5.0"
 
 __all__ = [
     "DiffusionParams",
@@ -57,6 +63,9 @@ __all__ = [
     "learn_weights",
     "random_walk",
     "diffuse",
+    "resolve_backend",
+    "reset_backend_cache",
+    "BACKEND_ENV",
     "related_nodes",
     "find_cycles",
     "build_episodes",

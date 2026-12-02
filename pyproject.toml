@@ -1,32 +1,76 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "leapgraph"
-version = "0.4.1"
+version = "0.5.0"
 description = "从经验数据中学习概念关联、执行概率跳跃与闭环检测的零依赖算法库"
-requires-python = ">=3.15"
+readme = "README.md"
+requires-python = ">=3.11"
 license = "PolyForm-Noncommercial-1.0.0"
+license-files = ["LICENSE"]
 authors = [
     { name = "xiaoyu-hue" },
 ]
-keywords = ["graph", "association", "random-walk", "npmi", "text-mining"]
+keywords = ["graph", "association", "random-walk", "npmi", "text-mining", "pagerank"]
 classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Programming Language :: Python :: 3.15",
     "Operating System :: OS Independent",
+    "Typing :: Typed",
 ]
+
+[project.urls]
+Homepage = "https://github.com/xiaoyu-hue/leapgraph"
+Repository = "https://github.com/xiaoyu-hue/leapgraph"
+Changelog = "https://github.com/xiaoyu-hue/leapgraph/blob/main/CHANGELOG.md"
+Issues = "https://github.com/xiaoyu-hue/leapgraph/issues"
 
 [project.scripts]
 leapgraph = "leapgraph.cli:main"
 
 [project.optional-dependencies]
+# 默认安装零依赖：建图、NPMI、walk、diffuse（纯 Python）、related 全部可用。
+# 只有需要中文分词或大规模扩散加速时才装下面的 extras。
 ingest = ["jieba>=0.42"]
+fast = ["numpy>=1.24", "scipy>=1.10"]
 test = ["pytest>=8", "jieba>=0.42"]
+dev = [
+    "pytest>=8",
+    "pytest-cov>=5",
+    "jieba>=0.42",
+    "numpy>=1.24",
+    "scipy>=1.10",
+    "mypy>=1.8",
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+leapgraph = ["py.typed"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+
+[tool.mypy]
+python_version = "3.11"
+files = ["src/leapgraph"]
+warn_unused_ignores = true
+warn_redundant_casts = true
+no_implicit_optional = true
+
+# 第三方库缺类型存根：jieba 无存根，numpy/scipy 的存根需额外安装。
+# 只对这几个模块放行，不放宽全项目。
+[[tool.mypy.overrides]]
+module = ["jieba", "jieba.*", "numpy", "numpy.*", "scipy", "scipy.*"]
+ignore_missing_imports = true

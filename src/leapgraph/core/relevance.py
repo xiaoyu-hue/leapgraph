@@ -42,6 +42,7 @@ def related_nodes(
     graph: Graph,
     seed: str,
     params: RelatedParams | None = None,
+    backend: str | None = None,
 ) -> RelatedResult:
     """查询与种子最相关的概念。
 
@@ -49,6 +50,8 @@ def related_nodes(
         graph: 已学习好的图。
         seed: 种子节点，须存在于图中。
         params: 路由参数，缺省使用默认值。
+        backend: 扩散分支使用的计算后端，"python" / "scipy" / "auto"；
+            None 时按环境变量与可用依赖自动选择（v0.5.0 新增）。
 
     返回:
         RelatedResult: 含策略名、种子度数、分数与排序。
@@ -80,7 +83,9 @@ def related_nodes(
             ranking=ranking,
         )
 
-    result = diffuse(graph, seed, DiffusionParams(damping=params.damping))
+    result = diffuse(
+        graph, seed, DiffusionParams(damping=params.damping), backend=backend
+    )
     scores = {}
     for node, score in result.scores.items():
         if node == seed:
