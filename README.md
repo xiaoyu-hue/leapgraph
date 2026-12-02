@@ -2,11 +2,12 @@
 
 > 从经验数据中学习概念关联、执行带温度的随机跳跃、并检测闭环的零依赖 Python 算法库。
 
-![Python](https://img.shields.io/badge/Python-3.15%2B-blue)
-![版本](https://img.shields.io/badge/version-0.4.1-green)
-![测试](https://img.shields.io/badge/tests-113%20passed-brightgreen)
-![覆盖率](https://img.shields.io/badge/coverage-96%25-brightgreen)
-![依赖](https://img.shields.io/badge/dependencies-none-brightgreen)
+![Python](https://img.shields.io/badge/Python-3.11%20to%203.15-blue)
+![版本](https://img.shields.io/badge/version-0.5.0-green)
+![测试](https://img.shields.io/badge/tests-178%20passed-brightgreen)
+![覆盖率](https://img.shields.io/badge/coverage-95%25-brightgreen)
+![依赖](https://img.shields.io/badge/core%20deps-none-brightgreen)
+![CI](https://github.com/xiaoyu-hue/leapgraph/actions/workflows/ci.yml/badge.svg)
 ![代码许可](https://img.shields.io/badge/code-PolyForm%20NC%201.0.0-orange)
 ![文档许可](https://img.shields.io/badge/docs-CC%20BY--NC%204.0-orange)
 
@@ -98,21 +99,41 @@ leapgraph learn -i examples/episodes.json -o graph.json
 
 ### 环境要求
 
-- Python 3.15 或更高版本（`requires-python = ">=3.15"`；低于该版本将被安装器拒绝）。
-- 无第三方运行时依赖（核心库仅标准库；文本摄入需可选的 jieba）。
+- **Python 3.11 – 3.15**（`requires-python = ">=3.11"`）。CI 在三个平台各跑五个版本，均需通过。
+  3.11 支持到 2027 年 10 月；对 3.10 的支持已放弃，因为它已于 2026 年 10 月停止安全更新。
+- **核心零依赖**：只装本库时，建图、NPMI、游走、扩散（纯 Python）、相关查询全部可用。
+
+### 安装方式（按需选一层）
+
+```bash
+pip install leapgraph                  # 零依赖，任何环境都能装
+pip install "leapgraph[fast]"          # + numpy/scipy，扩散快约 90 倍
+pip install "leapgraph[ingest]"        # + jieba，从纯文本建图
+pip install "leapgraph[fast,ingest]"   # 两者都要
+pip install "leapgraph[dev]"           # 开发：测试、覆盖率、类型检查
+```
+
+| 组合 | 装了什么 | 扩散后端 | 适用场景 |
+|---|---|---|---|
+| 默认 | 仅标准库 | 纯 Python | 嵌入式、审计环境、PyPy、Alpine |
+| `[fast]` | numpy + scipy | CSR 稀疏矩阵 | 服务端、批量查询、大图 |
+| `[ingest]` | jieba | 同左 | 从中文文本建图 |
+
+扩展层是**可选加速**，不是功能前置：没装 numpy/scipy 时 `diffuse()` 自动退回纯 Python，
+结果一致（归一化分数差 < 1e-6），只是慢。返回值里的 `backend` 字段会告诉你实际走了哪条路。
 
 ### 从源码安装
 
 ```bash
 cd <项目根目录>
-pip install -e .
+pip install -e ".[dev]"
 ```
 
 安装完成后验证：
 
 ```bash
 leapgraph --version
-# 预期输出：leapgraph 0.4.1
+# 预期输出：leapgraph 0.5.0
 ```
 
 `leapgraph` 命令由 `pyproject.toml` 中的 `[project.scripts]` 注册；若命令未出现在 PATH 中，可用 `python -m leapgraph.cli` 等价调用。
@@ -362,11 +383,13 @@ leapgraph/
 │   │   ├── ingest.py        # 文本摄入：切分、分词、过滤、去重
 │   │   └── serialize.py     # 图 JSON 读写与版本校验
 │   ├── service.py           # 应用层：LeapGraph 门面
-│   └── cli.py               # 适配层：命令行
-├── tests/                   # 162 项单元测试
+│   ├── cli.py               # 适配层：命令行
+│   └── py.typed             # PEP 561 类型标记，下游可获类型提示
+├── tests/                   # 178 项单元测试
+├── .github/workflows/       # CI：3 平台 × 5 版本 + 加速后端 + 打包验证
 ├── docs/                    # 项目文档（见"文档导航"）
 ├── examples/                # 经验数据示例与端到端脚本
-├── pyproject.toml           # 包元数据与构建配置
+├── pyproject.toml           # 包元数据、依赖分层与构建配置
 ├── CHANGELOG.md             # 变更日志
 ├── LICENSE                  # 代码许可
 └── LICENSE-DOCS             # 文档许可
@@ -395,19 +418,33 @@ python -m pytest -q
 python -m pytest -q --cov=leapgraph --cov-report=term-missing
 ```
 
-当前状态：162 项测试全部通过，行覆盖率 96%（门槛 85%）。测试覆盖权重学习随数据变化、温度效应、种子复现、环去重与长度下限、数据清洗规则、序列化往返一致性、版本校验、端到端流程与命令行退出码、v0.2 稀有词修复的专项回归断言、文本摄入的切分、过滤、去重、窗口与文件编码、全角字母数字归一（含中文标点不受影响）、扩散的收敛、归一、悬挂节点、确定性与参数校验，以及相关查询的路由分支、同分排序与参数校验。摄入测试通过注入假分词器运行，未安装 jieba 时只跳过真实分词那两项。
+当前状态：178 项测试全部通过（纯 Python 环境 171 通过 + 7 项快路径测试跳过），有 scipy 时覆盖率 95%、无 scipy 时 87%（门槛 85%）。测试覆盖权重学习随数据变化、温度效应、种子复现、环去重与长度下限、数据清洗规则、序列化往返一致性、版本校验、端到端流程与命令行退出码、v0.2 稀有词修复的专项回归断言、文本摄入的切分、过滤、去重、窗口与文件编码、全角字母数字归一（含中文标点不受影响）、扩散的收敛、归一、悬挂节点、确定性与参数校验，相关查询的路由分支、同分排序与参数校验，以及双后端一致性、降级行为与矩阵缓存失效。摄入测试通过注入假分词器运行，未安装 jieba 时只跳过真实分词那两项。
 
 ## 技术基线
 
 | 项 | 值 |
 |---|---|
-| 语言版本 | Python 3.15.2（最低 3.15） |
-| 运行时依赖 | 无（仅标准库）；文本摄入需可选依赖 jieba |
-| 测试依赖 | pytest 8+、jieba 0.42+（可选，非运行时依赖） |
-| 构建后端 | setuptools 68+ |
-| 布局 | src 布局 |
+| 语言版本 | Python 3.11 – 3.15（`requires-python = ">=3.11"`） |
+| 核心运行时依赖 | **无**，仅标准库 |
+| 可选依赖 | `[fast]` numpy≥1.24 + scipy≥1.10；`[ingest]` jieba≥0.42 |
+| 测试依赖 | pytest 8+、pytest-cov 5+、mypy 1.8+（见 `[dev]`） |
+| 构建后端 | setuptools 77+（PEP 639 许可证表达式） |
+| 布局 | src 布局，含 `py.typed` |
 | 架构 | 四层单向依赖 |
-| 版本 | v0.4.1 |
+| CI | GitHub Actions：3 平台 × 5 版本 + 加速后端 + 类型检查 + 打包验证 |
+| 版本 | v0.5.0 |
+
+### 性能
+
+扩散是唯一的重计算路径。同一张 5,346 节点、79,340 边的真实语料图（鲁迅小说集）实测：
+
+| 后端 | 单次查询 | 相对速度 | 说明 |
+|---|---|---|---|
+| 纯 Python | ~1,250 ms | 1× | 零依赖，任何环境可跑 |
+| scipy（`[fast]`） | ~12 ms | **约 100×** | 列随机 CSR + 幂迭代，矩阵按图版本缓存 |
+
+矩阵构建约占 70 ms，只在首次查询或图结构变化时发生；之后命中缓存，单次约 12 ms。
+两条路径的归一化分数差在 1e-16 量级（机器精度），排序主体一致。
 
 ## 已知限制
 
@@ -417,6 +454,18 @@ python -m pytest -q --cov=leapgraph --cov-report=term-missing
 - **概念提取有噪声**：停用词与词性过滤压不住所有泛化词。领域材料建议用 `--stopwords` 补停用词、用 `--userdict` 补术语，否则"看着""像"这类词会占据图的中心。
 - **分词对古文不友好**：jieba 的词典面向现代汉语，"小桥流水"会被合并成一个地名。处理诗词或文言需自建词典。
 - **跳跃的局部性**：游走按边权采样，没有"避免重复访问"的机制，在稠密三角上容易打转。这是算法当前形态的固有行为。
+- **纯 Python 扩散慢**：不装 `[fast]` 时，5,000 节点以上的图单次查询需要 1 秒级。交互式使用建议装 `[fast]`。
+- **跨后端不保证逐位相等**：两条实现数学等价，但浮点累加顺序不同，分数差在 1e-16 量级，同分节点可能换位。需要严格复现时固定 `backend`。
+
+### 版本支持策略
+
+| 项 | 策略 |
+|---|---|
+| 最低版本 | 3.11（支持到 2027 年 10 月） |
+| 最高版本 | 3.15，CI 持续跟进新版 |
+| 3.10 | **不支持**，已于 2026 年 10 月停止安全更新 |
+| 版本号 | 语义化版本；0.x 期间次版本号可能含破坏性变更，会在 CHANGELOG 标注 |
+| 弃用 | 先标注 `Deprecated` 并保留至少一个次版本，再移除 |
 
 ## 许可与署名
 

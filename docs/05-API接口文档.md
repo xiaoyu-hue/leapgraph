@@ -7,7 +7,7 @@
 | 版本 | v1.0 |
 | 状态 | 评审稿 |
 | 生效日期 | 2026-12-01 |
-| 适用产品版本 | LeapGraph v0.1.0（设计基线）；v0.2.0 算法修订；v0.3.0 文本摄入；v0.4.0 扩散排序；v0.4.1 路由查询与字符归一 |
+| 适用产品版本 | LeapGraph v0.1.0（设计基线）；v0.2.0 算法修订；v0.3.0 文本摄入；v0.4.0 扩散排序；v0.4.1 路由查询与字符归一；v0.5.0 双后端加速与版本放宽 |
 
 ## 修订历史
 
@@ -16,6 +16,7 @@
 | v1.0 | 2026-12-01 | 架构负责人 | 首版，覆盖 Python API 与命令行 |
 | v1.1 | 2026-12-02 | 架构负责人 | 对应 0.4.0：新增 DiffusionParams、DiffusionResult、`diffuse` 方法与命令 |
 | v1.2 | 2026-12-02 | 架构负责人 | 对应 0.4.1：新增 RelatedParams、RelatedResult、`related` 方法与命令、`normalize_fullwidth` |
+| v1.3 | 2026-12-02 | 架构负责人 | 对应 0.5.0：`diffuse` / `related` 增加 backend 参数，DiffusionResult 增加 backend 字段，新增 2.10 后端选择 |
 
 ## 1. 接口概览
 
@@ -134,6 +135,7 @@ class DiffusionResult:
     ranking: tuple[str, ...]
     iterations: int
     converged: bool
+    backend: str = "python"          # v0.5.0
 
     def top(self, k: int, exclude_seeds: bool = True) -> tuple[tuple[str, float], ...]: ...
 ```
@@ -145,6 +147,7 @@ class DiffusionResult:
 | `ranking` | `tuple[str, ...]` | 按分数降序排列；同分按名称升序，保证确定性 |
 | `iterations` | `int` | 实际迭代轮数 |
 | `converged` | `bool` | 是否在 `max_iter` 内达到 `tol` |
+| `backend` | `str` | 实际计算后端：`python` 或 `scipy`（v0.5.0 新增，有默认值，按位置构造不受影响） |
 
 `top(k, exclude_seeds=True)` 返回前 k 名 `(节点, 分数)`。默认剔除种子——种子恒为第一名，不参与命中统计。
 
@@ -186,6 +189,24 @@ class RelatedResult:
 | `scores` | `dict[str, float]` | 节点到相关度分数的映射 |
 | `ranking` | `tuple[str, ...]` | 按 (分数降序, 名称升序) 排列 |
 
+### 2.10 后端选择（v0.5.0 新增）
+
+```python
+from leapgraph import BACKEND_ENV, reset_backend_cache, resolve_backend
+
+resolve_backend()            # -> "scipy" 或 "python"，按当前环境判断
+resolve_backend("python")    # 强制纯 Python
+reset_backend_cache()        # 清空探测缓存，动态安装依赖后使用
+```
+
+| 取值 | 来源 | 行为 |
+|---|---|---|
+| `"python"` | 入参或环境变量 | 强制纯 Python，不尝试导入 scipy |
+| `"scipy"` | 入参或环境变量 | 强制稀疏后端；依赖缺失时抛 `DiffusionParameterError` |
+| `"auto"` | 默认 | 能导入 numpy/scipy 就用 scipy，否则退回 python |
+
+环境变量名为 `LEAPGRAPH_PPR_BACKEND`（常量 `BACKEND_ENV`）。取值非法时抛 `DiffusionParameterError`。
+
 ## 3. Python API
 
 ### 3.1 导入方式
@@ -195,7 +216,7 @@ import leapgraph
 from leapgraph import LeapGraph, LearningParams, WalkParams
 ```
 
-`leapgraph.__all__` 包含：`LeapGraph`、`Edge`、`Graph`、`LeapGraphError`、`LearningParams`、`WalkParams`、`WalkResult`、`WalkStep`、`DiffusionParams`、`DiffusionResult`、`DiffusionParameterError`、`RelatedParams`、`RelatedResult`、`RelatedParameterError`、`UnknownNodeError`、`CorpusError`、`VersionMismatchError`、`IngestError`、`IngestParams`、`learn_weights`、`random_walk`、`diffuse`、`related_nodes`、`find_cycles`、`build_episodes`、`ingest_file`、`normalize_fullwidth`。
+`leapgraph.__all__` 包含：`LeapGraph`、`Edge`、`Graph`、`LeapGraphError`、`LearningParams`、`WalkParams`、`WalkResult`、`WalkStep`、`DiffusionParams`、`DiffusionResult`、`DiffusionParameterError`、`RelatedParams`、`RelatedResult`、`RelatedParameterError`、`UnknownNodeError`、`CorpusError`、`VersionMismatchError`、`IngestError`、`IngestParams`、`learn_weights`、`random_walk`、`diffuse`、`related_nodes`、`resolve_backend`、`reset_backend_cache`、`BACKEND_ENV`、`find_cycles`、`build_episodes`、`ingest_file`、`normalize_fullwidth`。
 
 ### 3.2 LeapGraph 类
 
@@ -372,14 +393,23 @@ def diffuse(
     graph: Graph,
     seeds: str | Iterable[str],
     params: DiffusionParams | None = None,
+    backend: str | None = None,
 ) -> DiffusionResult
 
 def related_nodes(
     graph: Graph,
     seed: str,
     params: RelatedParams | None = None,
+    backend: str | None = None,
 ) -> RelatedResult
+
+def resolve_backend(choice: str | None = None) -> str
+def reset_backend_cache() -> None
 ```
+
+`backend` 控制扩散的计算后端（v0.5.0）：`"python"` / `"scipy"` / `"auto"`，`None` 时读环境变量
+`LEAPGRAPH_PPR_BACKEND` 再缺省为 `auto`。`resolve_backend()` 返回实际会用的后端名，
+`reset_backend_cache()` 清空探测缓存（运行期动态安装依赖后需要调用）。
 
 `related_nodes()` 是 `LeapGraph.related()` 的纯函数实现：按种子度数选一阶排序或扩散补全，不修改图状态；种子不在图中、阈值或惩罚为负、阻尼越界时抛 `RelatedParameterError`。
 
@@ -520,7 +550,7 @@ leapgraph ingest -i notes.txt -o episodes.json \
 | `VersionMismatchError` | 图文件版本不兼容 | 主版本号不匹配 |
 | `UnknownNodeError` | 起点不存在 | `walk` 传入未知节点 |
 | `InvalidParameterError` | 参数取值非法 | 温度 ≤ 0、步数非正 |
-| `DiffusionParameterError` | 扩散参数非法 | 种子为空或不在图中、阻尼不在 (0,1)、`max_iter` < 1 |
+| `DiffusionParameterError` | 扩散参数非法 | 种子为空或不在图中、阻尼不在 (0,1)、`max_iter` < 1；指定的后端不可用或环境变量取值非法 |
 | `RelatedParameterError` | 相关查询参数非法 | 种子不在图中、阈值为负、惩罚为负、阻尼不在 (0,1) |
 
 异常类均继承自 `LeapGraphError`（继承自 `Exception`），便于统一捕获。
