@@ -16,14 +16,35 @@ permissions:
 
 jobs:
   # 零依赖路径：不装 numpy/scipy，验证核心功能在纯净环境可用。
+  #
+  # 矩阵按「维度分工」而非笛卡尔积：
+  #   - Python 版本兼容性在 Linux 上全量验证（3.11–3.15）
+  #   - 平台差异（路径、编码、文件系统）用各平台一个代表版本验证
+  # 原先 3 OS × 5 版本 = 15 个 job，其中 5 个 macOS job 会争抢稀缺的 macOS
+  # 运行器，排队 15 分钟拿不到机器即被 GitHub 取消（job 未启动、零步骤执行），
+  # 表现为整条 CI 变红但实际无失败用例。压缩后 macOS job 从 5 降到 1。
   test:
     name: 零依赖 · ${{ matrix.os }} · ${{ matrix.python }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-        python: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+        include:
+          - os: ubuntu-latest
+            python: "3.11"
+          - os: ubuntu-latest
+            python: "3.12"
+          - os: ubuntu-latest
+            python: "3.13"
+          - os: ubuntu-latest
+            python: "3.14"
+          - os: ubuntu-latest
+            python: "3.15"
+          # 代表版本：仅验证平台差异，不重复验证版本差异。
+          - os: macos-latest
+            python: "3.13"
+          - os: windows-latest
+            python: "3.13"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
