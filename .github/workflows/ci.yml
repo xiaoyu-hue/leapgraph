@@ -19,10 +19,11 @@ jobs:
   #
   # 矩阵按「维度分工」而非笛卡尔积：
   #   - Python 版本兼容性在 Linux 上全量验证（3.11–3.15）
-  #   - 平台差异（路径、编码、文件系统）用各平台一个代表版本验证
-  # 原先 3 OS × 5 版本 = 15 个 job，其中 5 个 macOS job 会争抢稀缺的 macOS
-  # 运行器，排队 15 分钟拿不到机器即被 GitHub 取消（job 未启动、零步骤执行），
-  # 表现为整条 CI 变红但实际无失败用例。压缩后 macOS job 从 5 降到 1。
+  #   - 平台差异用 Windows 代表版本验证（路径分隔符、默认编码、文件锁）
+  # macOS 与 Linux 同属 POSIX，纯标准库实现下差异极小；且公共仓库的 macOS
+  # 运行器排队常超过 15 分钟拿不到机器而被 GitHub 自动取消（job 未启动、
+  # 零步骤执行），表现为整条 CI 变红却没有任何真实失败。故 macOS 不纳入
+  # 常规门禁，改为 workflow_dispatch 手动触发的独立 job（见 test-macos）。
   test:
     name: 零依赖 · ${{ matrix.os }} · ${{ matrix.python }}
     runs-on: ${{ matrix.os }}
@@ -40,9 +41,6 @@ jobs:
             python: "3.14"
           - os: ubuntu-latest
             python: "3.15"
-          # 代表版本：仅验证平台差异，不重复验证版本差异。
-          - os: macos-latest
-            python: "3.13"
           - os: windows-latest
             python: "3.13"
     steps:
@@ -57,6 +55,29 @@ jobs:
         run: python -m pip install -e ".[test]"
       - name: 确认自动后端为 python
         run: python -c "import sys; from leapgraph import resolve_backend as r; b = r(); print('backend =', b); sys.exit(0 if b == 'python' else 1)"
+      - name: 测试
+        run: python -m pytest -q
+
+  # macOS 验证：与 Linux 同属 POSIX，常规门禁里省去；需要时在 Actions 页面
+  # 手动触发（workflow_dispatch）跑一次，避免日常提交被 macOS 排队拖红。
+  test-macos:
+    name: 零依赖 · macOS · ${{ matrix.python }}
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          check-latest: true
+      - name: 升级 pip
+        run: python -m pip install --upgrade pip
+      - name: 安装（仅测试依赖，不含 numpy/scipy）
+        run: python -m pip install -e ".[test]"
       - name: 测试
         run: python -m pytest -q
 
