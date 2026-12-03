@@ -3,7 +3,7 @@
 > 从经验数据中学习概念关联、执行带温度的随机跳跃、并检测闭环的 Python 算法库。核心零依赖，扩散可选加速。
 
 ![Python](https://img.shields.io/badge/Python-3.11%20to%203.15-blue)
-![版本](https://img.shields.io/badge/version-0.6.1-green)
+![版本](https://img.shields.io/badge/version-0.7.0-green)
 ![测试](https://img.shields.io/badge/tests-193%20passed-brightgreen)
 ![覆盖率](https://img.shields.io/badge/coverage-95%25-brightgreen)
 ![依赖](https://img.shields.io/badge/core%20deps-none-brightgreen)
@@ -52,6 +52,7 @@ LeapGraph 解决一个具体问题：给定一批"哪些概念曾一起出现"�
 - **核心零第三方依赖**：默认安装只用 Python 标准库；`[fast]` 与 `[ingest]` 是可选加速层，不装也能跑完整流程。
 - **双入口**：Python API 与命令行共享同一套应用层逻辑，行为一致。
 - **可复现**：随机种子外部注入，固定种子后游走结果完全一致。
+- **可选的结构化联想（`leapgraph.mind`）**：把发散、收敛、分层、闭环、类比、追问本质六种思维操作编排成可展开的思维网络。需显式导入并自备大模型端点（环境变量 `LEAPGRAPH_MIND_KEY`），核心库不受影响。**注意：该扩展由大模型生成内容，非确定性、不可复现，与上面的确定性算法是两种性质**；变更记录见[CHANGELOG](CHANGELOG.md) 的 0.7.0 条目。
 
 ## 快速开始
 
@@ -168,7 +169,7 @@ pip install -e ".[dev]"
 
 ```bash
 leapgraph --version
-# 预期输出：leapgraph 0.6.1
+# 预期输出：leapgraph 0.7.0
 ```
 
 `leapgraph` 命令由 `pyproject.toml` 中的 `[project.scripts]` 注册；若命令未出现在 PATH 中，可用 `python -m leapgraph.cli` 等价调用。
@@ -449,7 +450,7 @@ leapgraph/
 | [实施计划方案](docs/03-实施计划方案.md) | 阶段划分、任务拆解、里程碑验收、交付边界 |
 | [API 接口文档](docs/05-API接口文档.md) | 公共类与函数签名、参数、返回值、异常 |
 | [数据模型与数据字典](docs/06-数据模型与数据字典.md) | 数据结构字段、文件格式、约束 |
-| [变更日志](CHANGELOG.md) | 版本变更记录 |
+| [变更日志](CHANGELOG.md) | 版本变更记录（含 0.7.0 的 mind 扩展说明） |
 
 ## 开发与测试
 
@@ -475,7 +476,7 @@ python -m pytest -q --cov=leapgraph --cov-report=term-missing
 | 布局 | src 布局，含 `py.typed` |
 | 架构 | 四层单向依赖 |
 | CI | GitHub Actions：3 平台 × 5 版本 + 加速后端 + 类型检查 + 打包验证 |
-| 版本 | v0.6.1 |
+| 版本 | v0.7.0 |
 
 ### 性能
 
