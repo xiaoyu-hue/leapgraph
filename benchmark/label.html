@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LeapGraph 标注复核</title>
+<style>
+  :root {
+    --bg: #fbfbfa; --panel: #fff; --line: #e6e4df; --ink: #23211e;
+    --muted: #7c7873; --yes: #1f7a4d; --yes-bg: #e8f5ee; --no: #8a8885;
+    --accent: #2f5d8a; --warn: #a8641f;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.65
+    -apple-system, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+  }
+  header {
+    position: sticky; top: 0; z-index: 10; background: var(--panel);
+    border-bottom: 1px solid var(--line); padding: 14px 24px;
+  }
+  .row { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  h1 { font-size: 17px; margin: 0; font-weight: 650; letter-spacing: .2px; }
+  .stat { color: var(--muted); font-size: 13px; }
+  .stat b { color: var(--ink); font-variant-numeric: tabular-nums; }
+  .bar { flex: 1; min-width: 140px; height: 5px; background: #eeece7; border-radius: 3px; overflow: hidden; }
+  .bar > i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .25s; }
+  button {
+    font: inherit; font-size: 13px; padding: 7px 14px; border-radius: 7px;
+    border: 1px solid var(--line); background: #fff; cursor: pointer; color: var(--ink);
+  }
+  button:hover { border-color: #cfcbc4; }
+  button.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+  button.primary:hover { background: #3a3733; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .layout { display: grid; grid-template-columns: 210px 1fr; gap: 0; align-items: start; }
+  nav {
+    position: sticky; top: 62px; max-height: calc(100vh - 62px); overflow: auto;
+    padding: 14px 10px 40px; border-right: 1px solid var(--line);
+  }
+  nav a {
+    display: flex; justify-content: space-between; gap: 8px; padding: 6px 10px;
+    border-radius: 6px; color: var(--ink); text-decoration: none; font-size: 14px;
+  }
+  nav a:hover { background: #f1efea; }
+  nav a.on { background: #e9eef4; color: var(--accent); font-weight: 600; }
+  nav a .n { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  main { padding: 22px 28px 90px; max-width: 940px; }
+  .seed-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 4px; }
+  .seed-head h2 { font-size: 24px; margin: 0; font-weight: 650; }
+  .tag { font-size: 12px; color: var(--muted); border: 1px solid var(--line); padding: 1px 7px; border-radius: 20px; }
+  .hint { color: var(--muted); font-size: 13px; margin: 2px 0 16px; }
+  .ctx { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 20px; }
+  .ctx h3 { font-size: 12px; margin: 0 0 8px; color: var(--muted); font-weight: 600; letter-spacing: .5px; }
+  .ctx p { margin: 0 0 8px; font-size: 14px; line-height: 1.8; color: #3a3733; }
+  .ctx p:last-child { margin-bottom: 0; }
+  .ctx p::before { content: "· "; color: #c9c5be; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(158px, 1fr)); gap: 9px; }
+  .card {
+    border: 1px solid var(--line); border-radius: 9px; padding: 9px 11px;
+    background: var(--panel); cursor: pointer; user-select: none; transition: .12s;
+  }
+  .card:hover { border-color: #c8c3bb; }
+  .card .w { font-size: 15px; display: flex; justify-content: space-between; gap: 6px; align-items: center; }
+  .card .mark { font-size: 13px; color: var(--no); }
+  .card .ev { font-size: 11.5px; color: var(--muted); margin-top: 4px; line-height: 1.5; display: none; }
+  .card.yes { background: var(--yes-bg); border-color: #bfe0ce; }
+  .card.yes .mark { color: var(--yes); font-weight: 700; }
+  .card.yes .ev { display: block; color: #3f7a5c; }
+  .card.touched { box-shadow: inset 3px 0 0 var(--warn); }
+  .foot { position: fixed; bottom: 0; left: 210px; right: 0; background: var(--panel);
+    border-top: 1px solid var(--line); padding: 11px 28px; display: flex; gap: 14px;
+    align-items: center; justify-content: space-between; }
+  .foot .stat { font-size: 13px; }
+  .modal { position: fixed; inset: 0; background: rgba(30,28,26,.42); display: none;
+    align-items: center; justify-content: center; padding: 20px; z-index: 50; }
+  .modal.on { display: flex; }
+  .modal .box { background: #fff; border-radius: 12px; padding: 22px 24px; max-width: 460px; width: 100%; }
+  .modal h3 { margin: 0 0 10px; font-size: 16px; }
+  .modal p { margin: 0 0 14px; font-size: 14px; color: #4a4641; line-height: 1.7; }
+  .modal .acts { display: flex; gap: 10px; justify-content: flex-end; }
+  kbd { background: #f1efea; border: 1px solid var(--line); border-bottom-width: 2px;
+    border-radius: 4px; padding: 0 5px; font-size: 12px; font-family: inherit; }
+  @media (max-width: 720px) {
+    .layout { grid-template-columns: 1fr; }
+    nav { position: static; max-height: none; border-right: 0; border-bottom: 1px solid var(--line); display: flex; gap: 6px; overflow-x: auto; }
+    nav a { white-space: nowrap; }
+    main { padding: 18px 15px 100px; }
+    .foot { left: 0; padding: 11px 15px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="row">
+    <h1>LeapGraph 标注复核</h1>
+    <span class="stat" id="stat"></span>
+    <div class="bar"><i id="bar"></i></div>
+    <button id="btnReset">重置</button>
+    <button class="primary" id="btnExport">导出 labels.json</button>
+  </div>
+</header>
+
+<div class="layout">
+  <nav id="nav"></nav>
+  <main id="main"></main>
+</div>
+
+<div class="foot">
+  <span class="stat" id="footStat"></span>
+  <span class="stat">点击卡片在「相关 / 无关」之间切换 · <kbd>←</kbd> <kbd>→</kbd> 换种子</span>
+</div>
+
+<div class="modal" id="modal">
+  <div class="box">
+    <h3 id="mTitle">导出</h3>
+    <p id="mBody"></p>
+    <div class="acts">
+      <button id="mCancel">取消</button>
+      <button class="primary" id="mOk">仍然导出</button>
+    </div>
+  </div>
+</div>
+
+<script id="payload" type="application/json">[{"seed": "女娲", "layer": "high", "degree": 54, "context": ["’”----女娲〔2〕忽然醒来了。", "在这天崩地塌价的声音中，女娲猛然醒来，同时也就向东南方直溜下去了。", "他们也慢慢的陆续抬起头来了，女娲圆睁了眼睛，好容易才省悟到这便是自己先前所做的小东西，只是怪模怪样的已经都用什么包了身子，有几个还在脸的下半截长着雪白的毛毛了，虽然被海水粘得像一片尖尖的白杨叶。"], "cands": [{"w": "摇头", "ai": 0, "ev": "", "conf": "mid"}, {"w": "不可不", "ai": 0, "ev": "", "conf": "mid"}, {"w": "小东西", "ai": 1, "ev": "原文：这便是自己先前所做的小东西", "conf": "high"}, {"w": "粉末", "ai": 0, "ev": "", "conf": "mid"}, {"w": "神话", "ai": 1, "ev": "女娲属上古神话人物", "conf": "high"}, {"w": "古代", "ai": 0, "ev": "", "conf": "mid"}, {"w": "肠", "ai": 0, "ev": "", "conf": "mid"}, {"w": "肚子饿", "ai": 0, "ev": "", "conf": "mid"}, {"w": "氏", "ai": 0, "ev": "", "conf": "mid"}, {"w": "增刊", "ai": 0, "ev": "", "conf": "mid"}, {"w": "巨", "ai": 1, "ev": "女娲是巨人，《补天》全篇写其身躯之大", "conf": "high"}, {"w": "仙山", "ai": 1, "ev": "仙山与神话空间同域", "conf": "mid"}, {"w": "请", "ai": 0, "ev": "", "conf": "mid"}, {"w": "认真", "ai": 0, "ev": "", "conf": "mid"}, {"w": "丈夫", "ai": 0, "ev": "", "conf": "mid"}, {"w": "时", "ai": 0, "ev": "", "conf": "mid"}, {"w": "金玉", "ai": 0, "ev": "", "conf": "mid"}, {"w": "山", "ai": 1, "ev": "女娲在不周山下炼石", "conf": "mid"}, {"w": "科斗字", "ai": 1, "ev": "《补天》文末出现科斗字", "conf": "high"}, {"w": "年代", "ai": 0, "ev": "", "conf": "mid"}, {"w": "东西", "ai": 0, "ev": "", "conf": "mid"}, {"w": "古", "ai": 0, "ev": "", "conf": "mid"}, {"w": "炼石补天", "ai": 1, "ev": "《补天》核心情节", "conf": "high"}, {"w": "衣冠", "ai": 0, "ev": "", "conf": "mid"}, {"w": "搁", "ai": 0, "ev": "", "conf": "mid"}]}, {"seed": "墨子", "layer": "high", "degree": 164, "context": ["----子夏〔2〕的徒弟公孙高〔3〕来找墨子〔4〕，已经好几回了，总是不在家，见不着。", "大约是第四或者第五回罢，这才恰巧在门口遇见，因为公孙高刚一到，墨子也适值回家来。", "”“如果给你一千多盆，你走么？”“那么，就并非因为他们言行不一致，倒是因为少了呀！”墨子一面说，一面又跑进厨房里，叫道：“耕柱子〔8〕！给我和起玉米粉来！”耕柱子恰恰从堂屋里走到，是一个很精神的青年。"], "cands": [{"w": "小车", "ai": 0, "ev": "", "conf": "mid"}, {"w": "云梯", "ai": 1, "ev": "公输子为楚造云梯攻宋", "conf": "high"}, {"w": "楚王", "ai": 1, "ev": "楚欲攻宋，楚王决策", "conf": "high"}, {"w": "拙", "ai": 1, "ev": "墨子与公输子比巧拙", "conf": "high"}, {"w": "席子", "ai": 0, "ev": "", "conf": "mid"}, {"w": "巧", "ai": 1, "ev": "公输子之巧，原文反复论巧拙", "conf": "high"}, {"w": "弧形", "ai": 0, "ev": "", "conf": "mid"}, {"w": "云梦", "ai": 0, "ev": "", "conf": "mid"}, {"w": "高山", "ai": 0, "ev": "", "conf": "mid"}, {"w": "皮带", "ai": 1, "ev": "墨子解皮带当城墙演示攻防", "conf": "high"}, {"w": "吵闹", "ai": 0, "ev": "", "conf": "mid"}, {"w": "诚恳", "ai": 0, "ev": "", "conf": "mid"}, {"w": "解劝", "ai": 0, "ev": "", "conf": "mid"}, {"w": "兽环", "ai": 0, "ev": "", "conf": "mid"}, {"w": "攻", "ai": 1, "ev": "《非攻》篇名与主题", "conf": "high"}, {"w": "公输子", "ai": 1, "ev": "《非攻》另一主要人物", "conf": "high"}, {"w": "下里巴人", "ai": 0, "ev": "", "conf": "mid"}, {"w": "人", "ai": 0, "ev": "", "conf": "mid"}, {"w": "大", "ai": 0, "ev": "", "conf": "mid"}, {"w": "油滑", "ai": 0, "ev": "", "conf": "mid"}, {"w": "曲尺", "ai": 0, "ev": "", "conf": "mid"}, {"w": "赵贵翁", "ai": 0, "ev": "", "conf": "mid"}, {"w": "不利于", "ai": 0, "ev": "", "conf": "mid"}, {"w": "公输", "ai": 1, "ev": "公输子省称", "conf": "high"}, {"w": "楚国", "ai": 1, "ev": "攻宋的一方", "conf": "high"}, {"w": "宋", "ai": 1, "ev": "墨子所救之国", "conf": "high"}, {"w": "都城", "ai": 0, "ev": "", "conf": "mid"}, {"w": "臣", "ai": 0, "ev": "", "conf": "mid"}]}, {"seed": "庄子", "layer": "high", "degree": 142, "context": ["〔3〕　关于老聃接见孔丘时的情形，《庄子·田子方》中记有如下的传说：“孔子见老聃，老聃新沐，方将被发而干，□然似非人；孔子便而待之，少焉见曰：‘丘也眩与？其信然与？向者先生形体，掘（倔）若槁木，似遗物离人而立于独也。", "《庄子·庚桑楚》中说：“老聃之役，有庚桑楚者，偏得老聃之道，以北居畏垒之山。", "〔5〕　关于孔丘两次见老聃的传说，《庄子·天运》中有如下的描写：“孔子谓老聃曰：‘丘治《诗》、《书》、《礼》、《乐》、《易》、《春秋》六经，自以为久矣，孰（熟）知其故矣。"], "cands": [{"w": "宿列张", "ai": 1, "ev": "《起死》咒语：辰宿列张", "conf": "high"}, {"w": "辰", "ai": 1, "ev": "同上，辰宿", "conf": "high"}, {"w": "弱者", "ai": 1, "ev": "庄子语：弱之胜强", "conf": "high"}, {"w": "司命", "ai": 1, "ev": "《起死》核心角色司命大神", "conf": "high"}, {"w": "提防", "ai": 0, "ev": "", "conf": "mid"}, {"w": "敕", "ai": 1, "ev": "道教符咒用语，司命大神念", "conf": "mid"}, {"w": "稀奇", "ai": 0, "ev": "", "conf": "mid"}, {"w": "李", "ai": 0, "ev": "", "conf": "mid"}, {"w": "水沸", "ai": 0, "ev": "", "conf": "mid"}, {"w": "心朝", "ai": 0, "ev": "", "conf": "mid"}, {"w": "淝水", "ai": 0, "ev": "", "conf": "mid"}, {"w": "自杀", "ai": 0, "ev": "", "conf": "mid"}, {"w": "大神", "ai": 1, "ev": "司命大神", "conf": "high"}, {"w": "见", "ai": 0, "ev": "", "conf": "mid"}, {"w": "急急如律令", "ai": 1, "ev": "《起死》咒语末句", "conf": "high"}, {"w": "庄周", "ai": 1, "ev": "庄子本名", "conf": "high"}, {"w": "王", "ai": 0, "ev": "", "conf": "mid"}, {"w": "太上老君", "ai": 0, "ev": "", "conf": "mid"}, {"w": "蟹壳", "ai": 0, "ev": "", "conf": "mid"}, {"w": "姜沈韩", "ai": 0, "ev": "", "conf": "mid"}]}, {"seed": "伯夷", "layer": "high", "degree": 136, "context": ["只有伯夷〔2〕最不留心闲事，秋凉到了，他又老的很怕冷，就整天的坐在阶沿上晒太阳，纵使听到匆忙的脚步声，也决不抬起头来看。", "伯夷是向来最讲礼让的，便在抬头之前，先站起身，把手一摆，意思是请兄弟在阶沿上坐下。", "“怎么了呀？”伯夷这才转过脸去看，只见叔齐的原是苍白的脸色，好像更加苍白了。"], "cands": [{"w": "人", "ai": 0, "ev": "", "conf": "mid"}, {"w": "出兵", "ai": 1, "ev": "武王出兵伐纣，伯夷扣马而谏", "conf": "high"}, {"w": "姜太公", "ai": 1, "ev": "《采薇》中姜太公出场", "conf": "high"}, {"w": "大军", "ai": 1, "ev": "伐纣大军", "conf": "high"}, {"w": "汉书", "ai": 0, "ev": "", "conf": "mid"}, {"w": "大", "ai": 0, "ev": "", "conf": "mid"}, {"w": "阶沿", "ai": 1, "ev": "伯夷整天坐阶沿晒太阳，反复出现", "conf": "high"}, {"w": "馈赠", "ai": 0, "ev": "", "conf": "mid"}, {"w": "采薇", "ai": 1, "ev": "篇名与核心行为", "conf": "high"}, {"w": "和叔齐", "ai": 1, "ev": "兄弟同行", "conf": "high"}, {"w": "国", "ai": 1, "ev": "孤竹国", "conf": "mid"}, {"w": "走走", "ai": 0, "ev": "", "conf": "mid"}, {"w": "先祖", "ai": 0, "ev": "", "conf": "mid"}, {"w": "昏弃", "ai": 1, "ev": "《采薇》引《尚书》：昏弃厥肆祀", "conf": "high"}, {"w": "叔", "ai": 0, "ev": "", "conf": "mid"}, {"w": "大门", "ai": 0, "ev": "", "conf": "mid"}, {"w": "门板", "ai": 0, "ev": "", "conf": "mid"}, {"w": "怕冷", "ai": 1, "ev": "原文：老的很怕冷", "conf": "high"}, {"w": "养老", "ai": 1, "ev": "伯夷叔齐住养老堂", "conf": "high"}, {"w": "肆祀", "ai": 1, "ev": "同上，《尚书》引文", "conf": "high"}, {"w": "自弃", "ai": 0, "ev": "", "conf": "mid"}, {"w": "皮袍", "ai": 1, "ev": "伯夷的皮袍", "conf": "high"}, {"w": "烙饼", "ai": 1, "ev": "养老堂的食物", "conf": "high"}, {"w": "齐", "ai": 0, "ev": "", "conf": "mid"}, {"w": "见", "ai": 0, "ev": "", "conf": "mid"}, {"w": "好", "ai": 0, "ev": "", "conf": "mid"}, {"w": "太极拳", "ai": 1, "ev": "《采薇》中有人打太极拳（讽刺笔法）", "conf": "mid"}, {"w": "倒", "ai": 0, "ev": "", "conf": "mid"}, {"w": "瞬息", "ai": 0, "ev": "", "conf": "mid"}, {"w": "姜汤", "ai": 1, "ev": "《采薇》中姜汤", "conf": "mid"}]}, {"seed": "孔丘", "layer": "high", "degree": 245, "context": ["〔3〕“先生，孔丘又来了！”他的学生庚桑楚〔4〕，不耐烦似的走进来，轻轻的说。", "”他又仿佛突然记起一件事情来，“哦，孔丘送我的一只雁鹅〔9〕，不是晒了腊鹅了吗？你蒸蒸吃去罢。", "“先生，孔丘来了哩！”他的学生庚桑楚，诧异似的走进来，轻轻的说。"], "cands": [{"w": "国民党", "ai": 0, "ev": "", "conf": "mid"}, {"w": "而立", "ai": 1, "ev": "三十而立，孔子语", "conf": "high"}, {"w": "海里", "ai": 0, "ev": "", "conf": "mid"}, {"w": "过庭之训", "ai": 1, "ev": "孔子训子孔鲤典故", "conf": "high"}, {"w": "传说", "ai": 0, "ev": "", "conf": "mid"}, {"w": "论语", "ai": 1, "ev": "孔子言论集", "conf": "high"}, {"w": "杂文", "ai": 0, "ev": "", "conf": "mid"}, {"w": "弟子", "ai": 1, "ev": "孔门弟子", "conf": "high"}, {"w": "能算", "ai": 0, "ev": "", "conf": "mid"}, {"w": "东北", "ai": 0, "ev": "", "conf": "mid"}, {"w": "注", "ai": 0, "ev": "", "conf": "mid"}, {"w": "季氏", "ai": 1, "ev": "《论语·季氏》篇", "conf": "mid"}, {"w": "过庭", "ai": 1, "ev": "同过庭之训", "conf": "high"}, {"w": "学派", "ai": 1, "ev": "儒家学派", "conf": "mid"}, {"w": "载", "ai": 0, "ev": "", "conf": "mid"}, {"w": "即", "ai": 0, "ev": "", "conf": "mid"}, {"w": "对话", "ai": 0, "ev": "", "conf": "mid"}, {"w": "趋", "ai": 1, "ev": "《论语》趋而过庭", "conf": "high"}, {"w": "上海", "ai": 0, "ev": "", "conf": "mid"}, {"w": "言", "ai": 0, "ev": "", "conf": "mid"}, {"w": "记载", "ai": 0, "ev": "", "conf": "mid"}, {"w": "古代", "ai": 0, "ev": "", "conf": "mid"}, {"w": "鲤", "ai": 1, "ev": "孔鲤，过庭之训对象", "conf": "high"}, {"w": "跳舞", "ai": 0, "ev": "", "conf": "mid"}, {"w": "如下", "ai": 0, "ev": "", "conf": "mid"}, {"w": "您好", "ai": 0, "ev": "", "conf": "mid"}, {"w": "独立", "ai": 0, "ev": "", "conf": "mid"}, {"w": "庭训", "ai": 1, "ev": "同过庭之训", "conf": "high"}, {"w": "曰", "ai": 1, "ev": "子曰，孔子标志表述", "conf": "mid"}, {"w": "雁鹅", "ai": 1, "ev": "孔丘送老子的雁鹅，原文", "conf": "high"}, {"w": "乘车", "ai": 0, "ev": "", "conf": "mid"}, {"w": "思想家", "ai": 1, "ev": "孔丘身份", "conf": "mid"}, {"w": "古书", "ai": 0, "ev": "", "conf": "mid"}, {"w": "战国", "ai": 0, "ev": "", "conf": "mid"}, {"w": "人称", "ai": 0, "ev": "", "conf": "mid"}]}, {"seed": "嫦娥", "layer": "mid", "degree": 20, "context": ["刚到内院，他便见嫦娥〔3〕在圆窗里探了一探头。", "嫦娥正在看着圆窗外的暮天，慢慢回过头来，似理不理的向他看了一眼，没有答应。", "女辛〔4〕！”他大声地叫使女，“你把那一匹麻雀拿过来请太太看！”野味已经拿到厨房里去了，女辛便跑去挑出来，两手捧着，送在嫦娥的眼前。"], "cands": [{"w": "实在", "ai": 0, "ev": "", "conf": "mid"}, {"w": "好吃", "ai": 0, "ev": "", "conf": "mid"}, {"w": "羿", "ai": 1, "ev": "嫦娥的丈夫", "conf": "high"}, {"w": "前者", "ai": 0, "ev": "", "conf": "mid"}, {"w": "挽救", "ai": 0, "ev": "", "conf": "mid"}, {"w": "汤", "ai": 0, "ev": "", "conf": "mid"}, {"w": "庚", "ai": 0, "ev": "", "conf": "mid"}, {"w": "清楚", "ai": 0, "ev": "", "conf": "mid"}, {"w": "哼", "ai": 0, "ev": "", "conf": "mid"}, {"w": "乌鸦", "ai": 1, "ev": "羿射乌鸦做炸酱面", "conf": "high"}, {"w": "女辛", "ai": 1, "ev": "嫦娥的使女", "conf": "high"}, {"w": "心朝", "ai": 0, "ev": "", "conf": "mid"}, {"w": "母鸡", "ai": 1, "ev": "《奔月》中射母鸡", "conf": "mid"}, {"w": "炸酱面", "ai": 1, "ev": "《奔月》核心道具", "conf": "high"}, {"w": "看看", "ai": 0, "ev": "", "conf": "mid"}, {"w": "网兜", "ai": 0, "ev": "", "conf": "mid"}]}, {"seed": "青牛", "layer": "mid", "degree": 19, "context": ["但先给我的那匹青牛〔13〕刷一下，鞍鞯晒一下。", "”老子到了函谷关〔14〕，没有直走通到关口的大道，却把青牛一勒，转入岔路，在城根下慢慢的绕着。", "城墙倒并不高，只要站在牛背上，将身一耸，是勉强爬得上的；但是青牛留在城里，却没法搬出城外去。"], "cands": [{"w": "不安", "ai": 0, "ev": "", "conf": "mid"}, {"w": "鲁般", "ai": 0, "ev": "", "conf": "mid"}, {"w": "作家", "ai": 0, "ev": "", "conf": "mid"}, {"w": "鞍鞯", "ai": 1, "ev": "原文：鞍鞯晒一下", "conf": "high"}, {"w": "骑", "ai": 1, "ev": "老子骑青牛", "conf": "high"}, {"w": "墨翟", "ai": 0, "ev": "", "conf": "mid"}, {"w": "函谷关", "ai": 1, "ev": "老子出函谷关", "conf": "high"}, {"w": "事算", "ai": 0, "ev": "", "conf": "mid"}, {"w": "口袋", "ai": 0, "ev": "", "conf": "mid"}, {"w": "老子", "ai": 1, "ev": "青牛是老子坐骑", "conf": "high"}, {"w": "关尹喜", "ai": 1, "ev": "函谷关守，检视青牛", "conf": "high"}, {"w": "签子", "ai": 1, "ev": "签子手查青牛鞍鞯", "conf": "high"}, {"w": "优待", "ai": 0, "ev": "", "conf": "mid"}, {"w": "牛", "ai": 1, "ev": "青牛本体", "conf": "high"}, {"w": "关口", "ai": 1, "ev": "函谷关口", "conf": "high"}, {"w": "旌旗", "ai": 0, "ev": "", "conf": "mid"}, {"w": "狂人日记", "ai": 0, "ev": "", "conf": "mid"}, {"w": "脸孔", "ai": 0, "ev": "", "conf": "mid"}]}, {"seed": "首阳山", "layer": "mid", "degree": 49, "context": ["“归马于华山之阳”和华山大王小穷奇，都使两位义士对华山害怕，于是从新商量，转身向北，讨着饭，晓行夜宿，终于到了首阳山〔25〕。", "这是沿路讨来的残饭，因为两人曾经议定，“不食周粟”，只好进了首阳山之后开始实行，所以当晚把它吃完，从明天起，就要坚守主义，绝不通融了。", "而且新住处也逐渐的难找了起来，因为既要薇菜多，又要溪水近，这样的便当之处，在首阳山上实在也不可多得的。"], "cands": [{"w": "叔", "ai": 0, "ev": "", "conf": "mid"}, {"w": "文王", "ai": 1, "ev": "周文王，伯夷叔齐立场相关", "conf": "mid"}, {"w": "小丙君", "ai": 1, "ev": "《采薇》人物", "conf": "high"}, {"w": "父命", "ai": 1, "ev": "伯夷叔齐遵父命让国", "conf": "high"}, {"w": "之阳", "ai": 0, "ev": "", "conf": "mid"}, {"w": "毛家", "ai": 0, "ev": "", "conf": "mid"}, {"w": "受苦", "ai": 0, "ev": "", "conf": "mid"}, {"w": "旋转", "ai": 0, "ev": "", "conf": "mid"}, {"w": "酒杯", "ai": 0, "ev": "", "conf": "mid"}, {"w": "归马", "ai": 1, "ev": "归马于华山之阳，与首阳山对照", "conf": "high"}, {"w": "齐", "ai": 0, "ev": "", "conf": "mid"}, {"w": "弑君", "ai": 1, "ev": "武王弑君，伯夷叔齐所非", "conf": "high"}, {"w": "周王", "ai": 1, "ev": "周武王", "conf": "high"}, {"w": "林", "ai": 0, "ev": "", "conf": "mid"}, {"w": "于华山", "ai": 1, "ev": "归马于华山之阳，原文成句", "conf": "mid"}, {"w": "养老", "ai": 1, "ev": "养老堂", "conf": "high"}, {"w": "不食周粟", "ai": 1, "ev": "核心坚守", "conf": "high"}, {"w": "穿着", "ai": 0, "ev": "", "conf": "mid"}, {"w": "祭酒", "ai": 0, "ev": "", "conf": "mid"}, {"w": "臣", "ai": 0, "ev": "", "conf": "mid"}, {"w": "遵", "ai": 0, "ev": "", "conf": "mid"}, {"w": "盟", "ai": 0, "ev": "", "conf": "mid"}, {"w": "西伯", "ai": 1, "ev": "西伯昌即周文王", "conf": "mid"}]}, {"seed": "关尹喜", "layer": "mid", "degree": 42, "context": ["那个探子跃马当先，其次是关官，就是关尹喜〔16〕，还带着四个巡警和两个签子手〔17〕。", "我是关尹喜，先前因为上图书馆去查《税收精义》，曾经拜访过先生……”这时签子手便翻了一通青牛上的鞍鞯，又用签子刺一个洞，伸进指头去掏了一下，一声不响，橛着嘴走开了。", "“先生在城圈边溜溜？”关尹喜问。"], "cands": [{"w": "花纹", "ai": 0, "ev": "", "conf": "mid"}, {"w": "木札", "ai": 1, "ev": "老子写讲义用木札", "conf": "high"}, {"w": "声明", "ai": 0, "ev": "", "conf": "mid"}, {"w": "老子", "ai": 1, "ev": "关尹喜接待老子", "conf": "high"}, {"w": "巡警", "ai": 1, "ev": "原文：四个巡警", "conf": "high"}, {"w": "青牛", "ai": 1, "ev": "关尹喜检视青牛", "conf": "high"}, {"w": "架子", "ai": 0, "ev": "", "conf": "mid"}, {"w": "充公", "ai": 0, "ev": "", "conf": "mid"}, {"w": "开辟", "ai": 0, "ev": "", "conf": "mid"}, {"w": "优待", "ai": 1, "ev": "原文：优待", "conf": "high"}, {"w": "盐", "ai": 0, "ev": "", "conf": "mid"}, {"w": "胡麻", "ai": 0, "ev": "", "conf": "mid"}, {"w": "公事", "ai": 0, "ev": "", "conf": "mid"}, {"w": "探子", "ai": 1, "ev": "原文：探子跃马当先", "conf": "high"}, {"w": "惊叫", "ai": 0, "ev": "", "conf": "mid"}, {"w": "常见", "ai": 0, "ev": "", "conf": "mid"}, {"w": "流沙", "ai": 1, "ev": "关尹喜推测老子往流沙去", "conf": "mid"}, {"w": "签子", "ai": 1, "ev": "签子手", "conf": "high"}, {"w": "口袋", "ai": 0, "ev": "", "conf": "mid"}, {"w": "史官", "ai": 0, "ev": "", "conf": "mid"}, {"w": "饽饽", "ai": 1, "ev": "原文：十五个饽饽", "conf": "high"}]}, {"seed": "鼎", "layer": "mid", "degree": 38, "context": ["这一天真是车水马龙，不到黄昏时候，主客就全都到齐了，院子里却已经点起庭燎〔20〕来，鼎中的牛肉香，一直透到门外虎贲〔21〕的鼻子跟前，大家就一齐咽口水。", "说是第一须有一条金龙，第二须有一个金鼎。", "这把戏一个人玩不起来，必须在金龙之前，摆一个金鼎，注满清水，用兽炭〔15〕煎熬。"], "cands": [{"w": "涌起", "ai": 0, "ev": "", "conf": "mid"}, {"w": "抵挡", "ai": 0, "ev": "", "conf": "mid"}, {"w": "坠入", "ai": 0, "ev": "", "conf": "mid"}, {"w": "眉间", "ai": 1, "ev": "眉间尺，《铸剑》主角", "conf": "high"}, {"w": "孟子", "ai": 0, "ev": "", "conf": "mid"}, {"w": "黑色", "ai": 1, "ev": "黑色人，《铸剑》主要人物", "conf": "high"}, {"w": "王", "ai": 1, "ev": "大王", "conf": "high"}, {"w": "咬住", "ai": 0, "ev": "", "conf": "mid"}, {"w": "歌声", "ai": 1, "ev": "《铸剑》结尾三头在鼎中唱歌", "conf": "high"}, {"w": "水", "ai": 1, "ev": "鼎中注满清水", "conf": "high"}, {"w": "不放", "ai": 0, "ev": "", "conf": "mid"}, {"w": "武士", "ai": 1, "ev": "《铸剑》武士", "conf": "mid"}, {"w": "扑通一声", "ai": 0, "ev": "", "conf": "mid"}, {"w": "花儿", "ai": 0, "ev": "", "conf": "mid"}, {"w": "头", "ai": 1, "ev": "三颗头在鼎中", "conf": "high"}, {"w": "四川", "ai": 0, "ev": "", "conf": "mid"}, {"w": "水花", "ai": 0, "ev": "", "conf": "mid"}, {"w": "水中", "ai": 1, "ev": "头在水中", "conf": "high"}, {"w": "奇肱", "ai": 0, "ev": "", "conf": "mid"}, {"w": "头骨", "ai": 1, "ev": "鼎中煮头", "conf": "mid"}, {"w": "金盘", "ai": 1, "ev": "金鼎、金盘", "conf": "mid"}, {"w": "王头", "ai": 1, "ev": "王的头", "conf": "high"}]}, {"seed": "大禹", "layer": "low", "degree": 7, "context": ["《尚书·大禹谟》孔氏传有舜“能以至诚感顽父”，使其“信顺”的话。", "这保姆是乡下人，在和他讲故事：黄帝打蚩尤，大禹捉无支祁，还有乡下人荒年吃薇菜。"], "cands": [{"w": "膝", "ai": 0, "ev": "", "conf": "mid"}, {"w": "举人", "ai": 0, "ev": "", "conf": "mid"}, {"w": "乡下人", "ai": 1, "ev": "原文：乡下人在和他讲故事", "conf": "high"}, {"w": "请", "ai": 0, "ev": "", "conf": "mid"}, {"w": "龟山", "ai": 0, "ev": "", "conf": "mid"}, {"w": "理会", "ai": 0, "ev": "", "conf": "mid"}, {"w": "头", "ai": 0, "ev": "", "conf": "mid"}, {"w": "祁", "ai": 1, "ev": "无支祁", "conf": "high"}, {"w": "见", "ai": 0, "ev": "", "conf": "mid"}, {"w": "氏", "ai": 0, "ev": "", "conf": "mid"}, {"w": "捉", "ai": 1, "ev": "大禹捉无支祁", "conf": "high"}, {"w": "监学", "ai": 0, "ev": "", "conf": "mid"}, {"w": "蚩尤", "ai": 1, "ev": "原文：黄帝打蚩尤", "conf": "high"}, {"w": "记中", "ai": 0, "ev": "", "conf": "mid"}, {"w": "疏通", "ai": 1, "ev": "大禹治水疏通", "conf": "high"}, {"w": "丹朱", "ai": 1, "ev": "《理水》提及丹朱", "conf": "mid"}, {"w": "黄帝", "ai": 1, "ev": "原文并列出现", "conf": "high"}, {"w": "健康", "ai": 0, "ev": "", "conf": "mid"}, {"w": "黄熊", "ai": 1, "ev": "大禹化黄熊传说", "conf": "mid"}]}, {"seed": "姜太公", "layer": "low", "degree": 14, "context": ["谁都知道这是姜太公〔11〕的声音，岂敢不听，便连忙停了刀，看着这也是白须白发，然而胖得圆圆的脸。", "传说也不少：有的说，周师到了牧野，和纣王的兵大战，杀得他们尸横遍野，血流成河，连木棍也浮起来，仿佛水上的草梗一样；〔15〕有的却道纣王的兵虽然有七十万，其实并没有战，一望见姜太公带着大军前来，便回转身，反替武王开路了。", "叔齐高兴得微笑起来了，这是姜太公做八十五岁生日的时候，他去拜寿，在寿筵上听来的方法。"], "cands": [{"w": "叔", "ai": 0, "ev": "", "conf": "mid"}, {"w": "战", "ai": 1, "ev": "牧野之战", "conf": "high"}, {"w": "店家", "ai": 0, "ev": "", "conf": "mid"}, {"w": "牧野", "ai": 1, "ev": "牧野之战", "conf": "high"}, {"w": "道理", "ai": 0, "ev": "", "conf": "mid"}, {"w": "火", "ai": 0, "ev": "", "conf": "mid"}, {"w": "武王", "ai": 1, "ev": "姜太公辅武王", "conf": "high"}, {"w": "齐", "ai": 0, "ev": "", "conf": "mid"}, {"w": "怪物", "ai": 0, "ev": "", "conf": "mid"}, {"w": "传说", "ai": 1, "ev": "原文：传说也不少", "conf": "high"}, {"w": "兵", "ai": 1, "ev": "纣王的兵", "conf": "high"}, {"w": "簿子", "ai": 0, "ev": "", "conf": "mid"}, {"w": "大战", "ai": 1, "ev": "原文：大战", "conf": "high"}, {"w": "仇人相见", "ai": 0, "ev": "", "conf": "mid"}, {"w": "杀", "ai": 1, "ev": "原文：杀得尸横遍野", "conf": "high"}, {"w": "纣王", "ai": 1, "ev": "伐纣", "conf": "high"}]}, {"seed": "射日", "layer": "low", "degree": 9, "context": ["从愤怒里又发了杀机，圆睁着眼睛，大声向使女们叱咤道——“拿我的射日弓来！和三枝箭！”女乙和女庚从堂屋中央取下那强大的弓，拂去尘埃，并三枝长箭都交在他手里。", "身子是岩石一般挺立着，眼光直射，闪闪如岩下电〔12〕，须发开张飘动，像黑色火，这一瞬息，使人仿佛想见他当年射日〔13〕的雄姿。", "羿懒懒地将射日弓靠在堂门上，走进屋里去。"], "cands": [{"w": "使", "ai": 0, "ev": "", "conf": "mid"}, {"w": "弦", "ai": 1, "ev": "弓弦", "conf": "mid"}, {"w": "流星", "ai": 0, "ev": "", "conf": "mid"}, {"w": "老三", "ai": 0, "ev": "", "conf": "mid"}, {"w": "润笔", "ai": 0, "ev": "", "conf": "mid"}, {"w": "岩下", "ai": 1, "ev": "原文：闪闪如岩下电", "conf": "high"}, {"w": "黑色", "ai": 1, "ev": "原文：像黑色火", "conf": "mid"}, {"w": "敦厚", "ai": 0, "ev": "", "conf": "mid"}, {"w": "当年", "ai": 1, "ev": "原文：当年射日的雄姿", "conf": "high"}, {"w": "空隙", "ai": 0, "ev": "", "conf": "mid"}, {"w": "箭", "ai": 1, "ev": "三枝箭", "conf": "high"}, {"w": "咽喉", "ai": 0, "ev": "", "conf": "mid"}, {"w": "人", "ai": 0, "ev": "", "conf": "mid"}, {"w": "弓", "ai": 1, "ev": "射日弓", "conf": "high"}, {"w": "如", "ai": 0, "ev": "", "conf": "mid"}, {"w": "电", "ai": 1, "ev": "原文：岩下电", "conf": "high"}, {"w": "有用", "ai": 0, "ev": "", "conf": "mid"}, {"w": "拈", "ai": 1, "ev": "拈弓搭箭", "conf": "mid"}, {"w": "射", "ai": 1, "ev": "射日", "conf": "high"}]}, {"seed": "阿金", "layer": "low", "degree": 12, "context": ["后来又有人说其实恐怕是故意饿死的，因为他从小丙君府上的鸦头阿金姐〔32〕那里听来：这之前的十多天，她曾经上山去奚落他们了几句，傻瓜总是脾气大，大约就生气了，绝了食撒赖，可是撒赖只落得一个自己死。", "于是许多人就非常佩服阿金姐，说她很聪明，但也有些人怪她太刻薄。", "阿金姐却并不以为伯夷叔齐的死掉，是和她有关系的。"], "cands": [{"w": "饿死", "ai": 1, "ev": "伯夷叔齐饿死，阿金姐被指相关", "conf": "high"}, {"w": "沉下", "ai": 0, "ev": "", "conf": "mid"}, {"w": "齐", "ai": 0, "ev": "", "conf": "mid"}, {"w": "打官司", "ai": 0, "ev": "", "conf": "mid"}, {"w": "上山", "ai": 1, "ev": "原文：上山去奚落他们", "conf": "high"}, {"w": "可口", "ai": 0, "ev": "", "conf": "mid"}, {"w": "发脾气", "ai": 1, "ev": "原文：傻瓜总是脾气大", "conf": "mid"}, {"w": "菜", "ai": 0, "ev": "", "conf": "mid"}, {"w": "傻瓜", "ai": 1, "ev": "原文：傻瓜总是脾气大", "conf": "high"}, {"w": "方玄绰", "ai": 0, "ev": "", "conf": "mid"}, {"w": "倒", "ai": 0, "ev": "", "conf": "mid"}, {"w": "死", "ai": 1, "ev": "伯夷叔齐之死", "conf": "high"}, {"w": "食", "ai": 1, "ev": "原文：绝了食", "conf": "high"}, {"w": "揭去", "ai": 0, "ev": "", "conf": "mid"}, {"w": "撒赖", "ai": 1, "ev": "原文：绝了食撒赖", "conf": "high"}, {"w": "姐", "ai": 1, "ev": "阿金姐", "conf": "high"}, {"w": "事情", "ai": 0, "ev": "", "conf": "mid"}]}, {"seed": "函谷关", "layer": "low", "degree": 4, "context": ["”老子到了函谷关〔14〕，没有直走通到关口的大道，却把青牛一勒，转入岔路，在城根下慢慢的绕着。", "”〔14〕　函谷关　在今河南灵宝县东北，东自崤山，西至潼津，通名函谷；关城在谷中，战国时秦国所置。", "〔16〕　关尹喜　相传为函谷关关尹。"], "cands": [{"w": "躺倒", "ai": 0, "ev": "", "conf": "mid"}, {"w": "作家", "ai": 0, "ev": "", "conf": "mid"}, {"w": "道家", "ai": 1, "ev": "老子为道家宗主", "conf": "mid"}, {"w": "骑", "ai": 1, "ev": "骑青牛过关", "conf": "high"}, {"w": "牛", "ai": 1, "ev": "青牛", "conf": "high"}, {"w": "口袋", "ai": 0, "ev": "", "conf": "mid"}, {"w": "优待", "ai": 1, "ev": "关尹喜优待老子", "conf": "mid"}, {"w": "关口", "ai": 1, "ev": "函谷关口", "conf": "high"}, {"w": "纣王", "ai": 0, "ev": "", "conf": "mid"}, {"w": "鞍鞯", "ai": 1, "ev": "青牛鞍鞯", "conf": "high"}, {"w": "老子", "ai": 1, "ev": "老子出关", "conf": "high"}, {"w": "关尹喜", "ai": 1, "ev": "函谷关关尹", "conf": "high"}, {"w": "墨翟", "ai": 0, "ev": "", "conf": "mid"}, {"w": "人", "ai": 0, "ev": "", "conf": "mid"}, {"w": "公园", "ai": 0, "ev": "", "conf": "mid"}, {"w": "村子", "ai": 0, "ev": "", "conf": "mid"}, {"w": "青牛", "ai": 1, "ev": "老子坐骑", "conf": "high"}, {"w": "鲁般", "ai": 0, "ev": "", "conf": "mid"}]}, {"seed": "天柱", "layer": "low", "degree": 3, "context": ["“我师反走，我后爰以厥首触不周之山〔10〕，折天柱，绝地维，我后亦殂落。", "《淮南子·天文训》：“昔者共工与颛顼争为帝，怒而触不周之山，天柱折，地维绝。", "”又替代司马贞《补史记·三皇本纪》：“当驿（女娲）末年也，诸侯有共工氏，任智刑以强，霸而不王，以水乘木，乃与祝融战，不胜而怒，乃头触不周山崩，天柱折，地维缺。"], "cands": [{"w": "释闷", "ai": 0, "ev": "", "conf": "mid"}, {"w": "退走", "ai": 1, "ev": "原文：我师反走", "conf": "mid"}, {"w": "之山", "ai": 1, "ev": "不周之山，原文成句", "conf": "mid"}, {"w": "英文", "ai": 0, "ev": "", "conf": "mid"}, {"w": "公账", "ai": 0, "ev": "", "conf": "mid"}, {"w": "公债", "ai": 0, "ev": "", "conf": "mid"}, {"w": "益堂", "ai": 0, "ev": "", "conf": "mid"}, {"w": "不周", "ai": 1, "ev": "不周山，天柱折处", "conf": "high"}, {"w": "滑稽", "ai": 0, "ev": "", "conf": "mid"}, {"w": "票", "ai": 0, "ev": "", "conf": "mid"}, {"w": "康回", "ai": 1, "ev": "康回即共工", "conf": "high"}, {"w": "战", "ai": 1, "ev": "原文：与祝融战", "conf": "mid"}, {"w": "老三", "ai": 0, "ev": "", "conf": "mid"}, {"w": "老五", "ai": 0, "ev": "", "conf": "mid"}, {"w": "折", "ai": 1, "ev": "原文：天柱折", "conf": "high"}, {"w": "河边", "ai": 0, "ev": "", "conf": "mid"}, {"w": "钱", "ai": 0, "ev": "", "conf": "mid"}]}, {"seed": "女庚", "layer": "low", "degree": 2, "context": ["他悄悄地披上衣服，爬下豹皮榻，[足辟]出堂前，一面洗脸，一面叫女庚去吩咐王升备马。", "他将腰带紧了一紧，轻轻地跨出堂外面，一面告诉那正从对面进来的女庚道——“我今天打算到远地方去寻食物去，回来也许晚一些。", "羿忽然心惊肉跳起来，觉得嫦娥是因为气忿寻了短见了，便叫女庚去叫赵富来，要他到后园的池里树上去看一遍。"], "cands": [{"w": "鸟头", "ai": 0, "ev": "", "conf": "mid"}, {"w": "咽喉", "ai": 0, "ev": "", "conf": "mid"}, {"w": "瞄准", "ai": 0, "ev": "", "conf": "mid"}, {"w": "羿", "ai": 1, "ev": "女庚的主君", "conf": "high"}, {"w": "箭", "ai": 0, "ev": "", "conf": "mid"}, {"w": "对面", "ai": 0, "ev": "", "conf": "mid"}, {"w": "当年", "ai": 0, "ev": "", "conf": "mid"}, {"w": "马", "ai": 1, "ev": "原文：叫女庚去吩咐王升备马", "conf": "high"}, {"w": "弦", "ai": 0, "ev": "", "conf": "mid"}, {"w": "岩下", "ai": 0, "ev": "", "conf": "mid"}, {"w": "射日", "ai": 0, "ev": "", "conf": "mid"}, {"w": "走路", "ai": 0, "ev": "", "conf": "mid"}, {"w": "流星", "ai": 0, "ev": "", "conf": "mid"}, {"w": "弓", "ai": 0, "ev": "", "conf": "mid"}, {"w": "邹七嫂", "ai": 0, "ev": "", "conf": "mid"}, {"w": "拈", "ai": 0, "ev": "", "conf": "mid"}, {"w": "电", "ai": 0, "ev": "", "conf": "mid"}, {"w": "全体", "ai": 0, "ev": "", "conf": "mid"}, {"w": "罢课", "ai": 0, "ev": "", "conf": "mid"}]}, {"seed": "麻雀", "layer": "low", "degree": 2, "context": ["他刚要跨进大门，低头看看挂在腰间的满壶的簇新的箭和网里的三匹乌老鸦和一匹射碎了的小麻雀，心里就非常踌蹰。", "女辛〔4〕！”他大声地叫使女，“你把那一匹麻雀拿过来请太太看！”野味已经拿到厨房里去了，女辛便跑去挑出来，两手捧着，送在嫦娥的眼前。", "“今天总还要算运气的，”羿也高兴起来，“居然猎到一只麻雀。"], "cands": [{"w": "闪烁", "ai": 0, "ev": "", "conf": "mid"}, {"w": "人", "ai": 0, "ev": "", "conf": "mid"}, {"w": "长剑", "ai": 0, "ev": "", "conf": "mid"}, {"w": "马", "ai": 0, "ev": "", "conf": "mid"}, {"w": "射碎", "ai": 1, "ev": "原文：射碎了的小麻雀", "conf": "high"}, {"w": "站", "ai": 0, "ev": "", "conf": "mid"}, {"w": "辫根", "ai": 0, "ev": "", "conf": "mid"}, {"w": "所射", "ai": 0, "ev": "", "conf": "mid"}, {"w": "走", "ai": 0, "ev": "", "conf": "mid"}, {"w": "彤矢", "ai": 1, "ev": "羿的彤矢", "conf": "mid"}, {"w": "羿", "ai": 1, "ev": "羿猎麻雀", "conf": "high"}, {"w": "短剑", "ai": 0, "ev": "", "conf": "mid"}, {"w": "可笑", "ai": 0, "ev": "", "conf": "mid"}, {"w": "弩机", "ai": 0, "ev": "", "conf": "mid"}, {"w": "卢弓", "ai": 1, "ev": "原文：卢弓", "conf": "mid"}, {"w": "煤油", "ai": 0, "ev": "", "conf": "mid"}, {"w": "彤弓", "ai": 1, "ev": "原文：彤弓", "conf": "mid"}, {"w": "神色", "ai": 0, "ev": "", "conf": "mid"}, {"w": "卢矢", "ai": 1, "ev": "原文：卢矢", "conf": "mid"}, {"w": "怪不得", "ai": 0, "ev": "", "conf": "mid"}, {"w": "夷", "ai": 0, "ev": "", "conf": "mid"}]}, {"seed": "颛顼", "layer": "low", "degree": 1, "context": ["”那一个便凄凉可怜的说，“颛顼不道，抗我后，我后躬行天讨，战于郊，天不[礻右]德，我师反走，……”〔9〕“什么？”伊向来没有听过这类话，非常诧异了。", "《淮南子·天文训》：“昔者共工与颛顼争为帝，怒而触不周之山，天柱折，地维绝。", "”按共工、颛顼，都是我国古代神话传说中的人物。"], "cands": [{"w": "古代", "ai": 0, "ev": "", "conf": "mid"}, {"w": "缝里", "ai": 0, "ev": "", "conf": "mid"}, {"w": "淝水", "ai": 0, "ev": "", "conf": "mid"}, {"w": "土墙", "ai": 0, "ev": "", "conf": "mid"}, {"w": "师", "ai": 0, "ev": "", "conf": "mid"}, {"w": "天讨", "ai": 1, "ev": "原文：躬行天讨", "conf": "high"}, {"w": "言", "ai": 0, "ev": "", "conf": "mid"}, {"w": "德", "ai": 0, "ev": "", "conf": "mid"}, {"w": "传说", "ai": 1, "ev": "原文：神话传说中的人物", "conf": "high"}, {"w": "躬行", "ai": 1, "ev": "原文：躬行天讨", "conf": "high"}, {"w": "康回", "ai": 1, "ev": "康回即共工，与颛顼争帝", "conf": "high"}, {"w": "席子", "ai": 0, "ev": "", "conf": "mid"}, {"w": "草木皆兵", "ai": 0, "ev": "", "conf": "mid"}, {"w": "坚", "ai": 0, "ev": "", "conf": "mid"}, {"w": "发掘", "ai": 0, "ev": "", "conf": "mid"}, {"w": "苻", "ai": 0, "ev": "", "conf": "mid"}, {"w": "战", "ai": 1, "ev": "原文：战于郊", "conf": "mid"}, {"w": "收入", "ai": 0, "ev": "", "conf": "mid"}, {"w": "杀", "ai": 0, "ev": "", "conf": "mid"}, {"w": "郊", "ai": 1, "ev": "原文：战于郊", "conf": "mid"}, {"w": "记载", "ai": 0, "ev": "", "conf": "mid"}, {"w": "园里", "ai": 0, "ev": "", "conf": "mid"}, {"w": "曰", "ai": 0, "ev": "", "conf": "mid"}, {"w": "如下", "ai": 0, "ev": "", "conf": "mid"}]}]</script>
+<script>
+const DATA = JSON.parse(document.getElementById('payload').textContent);
+const KEY = 'leapgraph-labels-v1';
+const TOTAL = 408, PRESET_POS = 158;
+
+let state = load();
+let cur = 0;
+
+function load() {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) {
+      const s = JSON.parse(raw);
+      if (s && s.labels && Object.keys(s.labels).length === DATA.length) return s;
+    }
+  } catch (e) {}
+  const labels = {}, touched = {};
+  DATA.forEach(s => {
+    labels[s.seed] = {}; touched[s.seed] = {};
+    s.cands.forEach(c => { labels[s.seed][c.w] = c.ai; touched[s.seed][c.w] = false; });
+  });
+  return { labels, touched };
+}
+
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+}
+
+function countTouched() {
+  let n = 0;
+  DATA.forEach(s => s.cands.forEach(c => { if (state.touched[s.seed][c.w]) n++; }));
+  return n;
+}
+
+function renderNav() {
+  const nav = document.getElementById('nav');
+  nav.innerHTML = DATA.map((s, i) => {
+    const done = s.cands.filter(c => state.labels[s.seed][c.w] === 1).length;
+    return `<a href="#s${i}" class="${i === cur ? 'on' : ''}" data-i="${i}"
+      title="AI 预判相关 ${done} 个 / 共 ${s.cands.length} 个">
+      <span>${s.seed}</span><span class="n">${done}/${s.cands.length}</span></a>`;
+  }).join('');
+  nav.querySelectorAll('a').forEach(a => {
+    a.onclick = e => { e.preventDefault(); cur = +a.dataset.i; renderAll(); };
+  });
+}
+
+function renderMain() {
+  const s = DATA[cur];
+  const main = document.getElementById('main');
+  const ctx = s.context.map(p => `<p>${esc(p)}</p>`).join('');
+  const cards = s.cands.map((c, i) => {
+    const v = state.labels[s.seed][c.w];
+    const t = state.touched[s.seed][c.w] ? ' touched' : '';
+    const ev = c.ev ? `<div class="ev">${esc(c.ev)}</div>` : '';
+    return `<div class="card ${v ? 'yes' : ''}${t}" data-w="${esc(c.w)}" data-i="${i}">
+      <div class="w"><span>${esc(c.w)}</span><span class="mark">${v ? '✓' : '—'}</span></div>${ev}
+    </div>`;
+  }).join('');
+
+  main.innerHTML = `
+    <div class="seed-head"><h2>${esc(s.seed)}</h2>
+      <span class="tag">度 ${s.degree}</span><span class="tag">${s.layer}</span></div>
+    <div class="hint">判断每个词与「${esc(s.seed)}」在原文语境里是否真有实质关联。绿框是 AI 的判断，<b>不是答案</b>——全部照收就等于没复核。左侧黄条表示你改过这一条。</div>
+    <div class="ctx"><h3>原文段落</h3>${ctx}</div>
+    <div class="grid">${cards}</div>`;
+
+  main.querySelectorAll('.card').forEach(el => {
+    el.onclick = () => {
+      const w = el.dataset.w;
+      state.labels[s.seed][w] = state.labels[s.seed][w] ? 0 : 1;
+      state.touched[s.seed][w] = true;
+      save(); renderAll();
+    };
+  });
+}
+
+function renderStats() {
+  let yes = 0;
+  DATA.forEach(s => s.cands.forEach(c => { if (state.labels[s.seed][c.w] === 1) yes++; }));
+  const t = countTouched();
+  document.getElementById('stat').innerHTML =
+    `${DATA.length} 个种子 · <b>${TOTAL}</b> 个词对 · 判相关 <b>${yes}</b> · 改动 <b>${t}</b>`;
+  document.getElementById('bar').style.width = (t / TOTAL * 100) + '%';
+  const s = DATA[cur];
+  const y = s.cands.filter(c => state.labels[s.seed][c.w] === 1).length;
+  document.getElementById('footStat').innerHTML =
+    `当前「${esc(s.seed)}」：${y}/${s.cands.length} 判相关 · 全文已改 <b>${t}</b>/${TOTAL}`;
+}
+
+function renderAll() { renderNav(); renderMain(); renderStats(); }
+
+function esc(x) {
+  return String(x).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+}
+
+document.getElementById('btnReset').onclick = () => {
+  if (!confirm('清空所有改动，回到 AI 预标状态？')) return;
+  localStorage.removeItem(KEY); state = load(); renderAll();
+};
+
+const modal = document.getElementById('modal');
+function ask(title, body, onOk) {
+  document.getElementById('mTitle').textContent = title;
+  document.getElementById('mBody').innerHTML = body;
+  modal.classList.add('on');
+  document.getElementById('mOk').onclick = () => { modal.classList.remove('on'); onOk(); };
+  document.getElementById('mCancel').onclick = () => modal.classList.remove('on');
+}
+
+document.getElementById('btnExport').onclick = () => {
+  const t = countTouched();
+  const pct = (t / TOTAL * 100).toFixed(0);
+  const body = t === 0
+    ? `你还没有改动任何一条。这样导出的文件<b>等于 AI 预标的原样</b>，不能当作人工标注使用——直接拿它跑分，等于让 AI 给自己打分。<br><br>确定要导出吗？`
+    : `共 ${TOTAL} 个词对，你改动了 <b>${t}</b> 个（${pct}%）。<br><br>导出后可直接运行：<br><code>python3 benchmark/score.py heldout-labels.json</code>`;
+  ask(t === 0 ? '没有人工改动' : '导出标注', body, doExport);
+};
+
+function doExport() {
+  const out = {
+    meta: {
+      source: 'benchmark/label.html',
+      total: TOTAL,
+      touched: countTouched(),
+      preset_positives: PRESET_POS,
+      exported_at: new Date().toISOString(),
+      note: '由人工复核页导出；touched 为 0 表示未做任何人工改动',
+    },
+    labels: state.labels,
+  };
+  const blob = new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'heldout-labels.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+document.addEventListener('keydown', e => {
+  if (modal.classList.contains('on')) return;
+  if (e.key === 'ArrowRight' && cur < DATA.length - 1) { cur++; renderAll(); }
+  if (e.key === 'ArrowLeft' && cur > 0) { cur--; renderAll(); }
+});
+
+renderAll();
+</script>
+</body>
+</html>
