@@ -81,7 +81,7 @@ def load_graph(path: str | Path) -> tuple[Graph, LearningParams]:
 
     graph = Graph()
     for node in data.get("nodes", []):
-        graph.nodes.add(node)
+        graph.add_node(node)
     for edge in data.get("edges", []):
         graph.add_edge(
             edge["a"], edge["b"], float(edge["weight"]), int(edge["cooccurrence"])

@@ -3,8 +3,8 @@
 > 从经验数据中学习概念关联、执行带温度的随机跳跃、并检测闭环的 Python 算法库。核心零依赖，扩散可选加速。
 
 ![Python](https://img.shields.io/badge/Python-3.11%20to%203.15-blue)
-![版本](https://img.shields.io/badge/version-0.8.0-green)
-![测试](https://img.shields.io/badge/tests-236%20passed-brightgreen)
+![版本](https://img.shields.io/badge/version-0.8.1-green)
+![测试](https://img.shields.io/badge/tests-267%20passed-brightgreen)
 ![覆盖率](https://img.shields.io/badge/coverage-92%25-brightgreen)
 ![依赖](https://img.shields.io/badge/core%20deps-none-brightgreen)
 ![CI](https://github.com/xiaoyu-hue/leapgraph/actions/workflows/ci.yml/badge.svg)
@@ -95,7 +95,7 @@ pip install "leapgraph[dev]"           # 开发：测试、覆盖率、类型检
 验证安装：
 
 ```bash
-leapgraph --version    # 预期：leapgraph 0.8.0
+leapgraph --version    # 预期：leapgraph 0.8.1
 ```
 
 `leapgraph` 命令由 `[project.scripts]` 注册；若不在 PATH 中，可用 `python -m leapgraph.cli` 等价调用。
@@ -226,7 +226,9 @@ $ leapgraph cycles -g graph.json --max-length 3
 0.8.0 起有 `leapgraph mind`，不用写代码就能跑：
 
 ```bash
-export LEAPGRAPH_MIND_KEY="你的密钥"    # 只从环境变量读，不写入任何文件
+# 两个都必须配：密钥 + 端点（0.8.1 起不再有内置默认端点）
+export LEAPGRAPH_MIND_KEY="你的密钥"
+export LEAPGRAPH_MIND_BASE_URL="https://你的服务/v1"
 
 leapgraph mind 大树                     # 跑六步，结果打印到终端
 leapgraph mind 大树 -o 输出/            # 同时存成 mind-大树.md 与 mind-大树.json
@@ -256,7 +258,7 @@ leapgraph mind 大树 -q > 大树.txt
 ```python
 from leapgraph.mind import LLMConfig, LLMClient, think
 
-cfg = LLMConfig.from_env()      # 需先设置环境变量 LEAPGRAPH_MIND_KEY
+cfg = LLMConfig.from_env()      # 需先配 LEAPGRAPH_MIND_KEY 与 LEAPGRAPH_MIND_BASE_URL
 client = LLMClient(cfg)
 mm = think(client, "大树")
 print(mm.render())
@@ -266,7 +268,8 @@ print("不完整步骤：", mm.incomplete or "无")
 **必须知道的边界**：
 
 - 该扩展由大模型生成内容，**非确定性、不可复现**，与核心库的确定性算法是两种性质。
-- 需自备 OpenAI 兼容端点，key 从环境变量 `LEAPGRAPH_MIND_KEY`（兼容 `HMS_KEY`）读取，禁止硬编码；默认端点为第三方中转，生产建议换稳定服务。
+- 需自备 OpenAI 兼容端点。key 从 `LEAPGRAPH_MIND_KEY`（兼容 `HMS_KEY`）读取，端点从 `LEAPGRAPH_MIND_BASE_URL` 读取，两者都禁止硬编码。
+- **没有默认端点**（0.8.1 起）：缺任一项都会直接失败并给出设置步骤，不会把概念与文本发往任何第三方服务。旧版本内置第三方中转地址，属于不该有的默认行为。
 - **慢是端点的锅，不是代码的锅**：实测常见概念约 175 秒 / 11 次调用，生僻专名约 374 秒 / 7 次调用。缓存命中后重复概念秒回，但首次必然要等。想要更快只能换端点，代码层面已用并发压到接近下限。
 - 生僻专名的响应更容易被截断，可能触发重试；仍不完整时会明确标注，不会静默通过。闭环的"结构"由算法保证，"语义"由大模型生成。
 - 核心库零依赖不变：必须显式 `from leapgraph.mind import ...` 或调用 `leapgraph mind` 才加载，`import leapgraph` 不触发任何大模型代码。
@@ -345,7 +348,7 @@ leapgraph/
 │   ├── service.py           # 应用层：LeapGraph 门面
 │   ├── cli.py               # 适配层：命令行
 │   └── py.typed             # PEP 561 类型标记
-├── tests/                   # 236 项单元测试（含 mind 的 43 项 mock 测试）
+├── tests/                   # 267 项单元测试（含 mind 的 47 项 mock 测试）
 ├── benchmark/               # 可复现基准与规模压测
 ├── .github/workflows/       # CI：3 平台 × 5 版本 + 打包；Publish：tag 触发
 ├── docs/                    # 项目文档
@@ -366,7 +369,7 @@ python -m pytest -q --cov=leapgraph --cov-report=term-missing # 覆盖率
 python -m mypy src/leapgraph                                  # 类型检查
 ```
 
-当前：236 项测试全部通过（含 mind 扩展 43 项 mock 测试，不联网）；覆盖率 92%（门槛 85%）。测试覆盖权重学习、温度效应、种子复现、环去重、数据清洗、序列化往返、版本校验、端到端流程、命令行退出码、全角归一、扩散收敛与双后端一致性、相关查询路由、mind 算子的 JSON 字段校验、残缺重试、并发编排与缓存等。
+当前：267 项测试全部通过（含 mind 扩展 47 项 mock 测试，不联网）；覆盖率 93%（门槛 85%）。测试覆盖权重学习、温度效应、种子复现、环去重、数据清洗、序列化往返、版本校验、端到端流程、命令行退出码、全角归一、扩散收敛与双后端一致性、相关查询路由、mind 算子的 JSON 字段校验、残缺重试、并发编排与缓存等。
 
 ## 性能
 

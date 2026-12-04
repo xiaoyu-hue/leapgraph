@@ -7,7 +7,7 @@ import pytest
 from leapgraph import __version__
 from leapgraph.cli import main
 from leapgraph.mind import MindMap, MindNode, OperatorResult
-from leapgraph.mind.llm import ENV_KEY, ENV_KEY_LEGACY
+from leapgraph.mind.llm import ENV_BASE_URL, ENV_KEY, ENV_KEY_LEGACY
 
 
 class TestHelpAndVersion:
@@ -231,6 +231,9 @@ def mind_env(tmp_path, monkeypatch):
     """提供假密钥与独立缓存目录，确保测试不联网也不污染用户缓存。"""
     monkeypatch.setenv(ENV_KEY, "hms-fake-key-for-test-1234")
     monkeypatch.delenv(ENV_KEY_LEGACY, raising=False)
+    # v0.8.1 起端点必须显式配置，测试用保留域名，不会真的发出去
+    # （think 已被 mock）。缺了这个变量，命令会以退出码 5 拒绝启动。
+    monkeypatch.setenv(ENV_BASE_URL, "https://example.invalid/v1")
     monkeypatch.setenv("LEAPGRAPH_MIND_CACHE", str(tmp_path / "cache"))
     return tmp_path
 
@@ -338,3 +341,48 @@ class TestMindCommand:
         assert seen["expand_depth"] == 1
         assert seen["max_branches"] == 2
         assert seen["max_workers"] == 2
+
+
+class TestTopArgumentValidation:
+    """v0.8.1：--top 不接受负数，0 表示空结果而不是报错。
+
+    库层 top(k<0) 抛 ValueError，命令行必须在 argparse 阶段就拦住，
+    否则用户看到的是 Python 调用栈。
+    """
+
+    def _graph(self, tmp_path):
+        data = tmp_path / "ep.json"
+        # 只用一组片段：a 若出现在全部片段，边缘概率为 1，NPMI 会退化到 0
+        # 而被 min_weight 过滤掉，那样图是空的，测不到 --top 的行为。
+        data.write_text(json.dumps({"episodes": [["a", "b"]] * 3}),
+                        encoding="utf-8")
+        graph = tmp_path / "g.json"
+        assert main(["learn", "-i", str(data), "-o", str(graph)]) == 0
+        return graph
+
+    def test_diffuse_negative_top_rejected(self, tmp_path, capsys):
+        graph = self._graph(tmp_path)
+        with pytest.raises(SystemExit) as exc:
+            main(["diffuse", "-g", str(graph), "-s", "a", "-k", "-1"])
+        assert exc.value.code == 2
+        assert "不能为负数" in capsys.readouterr().err
+
+    def test_related_negative_top_rejected(self, tmp_path, capsys):
+        graph = self._graph(tmp_path)
+        with pytest.raises(SystemExit) as exc:
+            main(["related", "-g", str(graph), "-s", "a", "-k", "-3"])
+        assert exc.value.code == 2
+        assert "不能为负数" in capsys.readouterr().err
+
+    def test_non_integer_top_rejected(self, tmp_path, capsys):
+        graph = self._graph(tmp_path)
+        with pytest.raises(SystemExit) as exc:
+            main(["diffuse", "-g", str(graph), "-s", "a", "-k", "abc"])
+        assert exc.value.code == 2
+        assert "需要整数" in capsys.readouterr().err
+
+    def test_zero_top_yields_no_rows(self, tmp_path, capsys):
+        graph = self._graph(tmp_path)
+        assert main(["diffuse", "-g", str(graph), "-s", "a", "-k", "0"]) == 0
+        out = capsys.readouterr().out
+        assert "1." not in out

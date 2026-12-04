@@ -2,6 +2,8 @@
 
 安全约束：
 - key / base_url 从环境变量读取，实例化时才读（便于测试与运行时切换）。
+- **不内置任何默认端点**：未显式配置时直接失败，避免把用户的概念与文本
+  在不知情的情况下发往第三方中转服务。
 - 任何异常路径都不回显 key；日志只打印状态码与重试次数。
 - 不绑定单一供应商：用户可换任意 OpenAI 兼容端点。
 """
@@ -18,7 +20,7 @@ import urllib.request
 from dataclasses import dataclass, field
 
 
-DEFAULT_BASE_URL = "https://100milionseek.top/v1"
+# 只保留模型名的默认值（不含任何网络地址）。端点必须由用户显式提供。
 DEFAULT_MODEL = "deepseek-v4.1-flash-free"
 ENV_KEY = "LEAPGRAPH_MIND_KEY"
 ENV_KEY_LEGACY = "HMS_KEY"  # 兼容原型阶段用的变量名
@@ -28,7 +30,11 @@ ENV_MODEL = "LEAPGRAPH_MIND_MODEL"
 
 @dataclass
 class LLMConfig:
-    """ LLM 配置。默认从环境变量读取，可显式传入覆盖。"""
+    """ LLM 配置。默认从环境变量读取，可显式传入覆盖。
+
+    base_url 没有默认值：v0.8.1 起必须显式指定，否则 from_env() 与
+    LLMClient 都会拒绝启动。这是为了避免默认把内容发往第三方中转。
+    """
     base_url: str = ""
     model: str = ""
     api_key: str = ""
@@ -37,7 +43,7 @@ class LLMConfig:
 
     def __post_init__(self) -> None:
         if not self.base_url:
-            self.base_url = os.environ.get(ENV_BASE_URL, DEFAULT_BASE_URL)
+            self.base_url = os.environ.get(ENV_BASE_URL, "")
         if not self.model:
             self.model = os.environ.get(ENV_MODEL, DEFAULT_MODEL)
         if not self.api_key:
@@ -49,6 +55,11 @@ class LLMConfig:
         if not cfg.api_key:
             raise RuntimeError(
                 f"缺少大模型密钥：请设置环境变量 {ENV_KEY}（或兼容的 {ENV_KEY_LEGACY}）"
+            )
+        if not cfg.base_url:
+            raise RuntimeError(
+                f"缺少大模型服务端点：请设置环境变量 {ENV_BASE_URL}。\n"
+                "LeapGraph 不内置默认端点，也不会把内容发往任何第三方服务。"
             )
         return cfg
 
@@ -65,6 +76,11 @@ class LLMClient:
     def __init__(self, cfg: LLMConfig, verbose: bool = False):
         if not cfg.api_key:
             raise RuntimeError("LLMConfig 缺少 api_key")
+        if not cfg.base_url:
+            raise RuntimeError(
+                "LLMConfig 缺少 base_url：请显式指定 OpenAI 兼容端点"
+                f"（环境变量 {ENV_BASE_URL}，通常以 /v1 结尾）"
+            )
         self.cfg = cfg
         self.verbose = verbose
         self.calls = 0

@@ -132,3 +132,39 @@ class TestServiceIntegration:
         result = lg.diffuse("月色")
         assert result.ranking[0] == "月色"
         assert len(result.ranking) == len(lg.graph.nodes)
+
+
+class TestCacheConsistency:
+    """v0.8.1：矩阵缓存按 Graph.version 失效，图一变结果必须跟着变。
+
+    这条曾经是可以被绕过的：外部直接写 graph.edges 不递增 version，
+    缓存继续命中，返回的分数与当前图对不上。现在结构属性只读，
+    唯一入口 add_edge 一定递增版本号，这里把它钉成回归测试。
+    """
+
+    def test_result_changes_after_adding_edge(self):
+        g = Graph()
+        g.add_edge("A", "B", 1.0, 2)
+        g.add_edge("B", "C", 1.0, 2)
+        before = diffuse(g, "A").scores.get("C", 0.0)
+        assert before > 0.0, "C 与 A 通过 B 相连，分数应大于 0"
+
+        g.add_edge("A", "C", 50.0, 20)
+        after = diffuse(g, "A").scores["C"]
+        assert after > before, "新增强边后 C 的分数必须上升，不能命中旧矩阵"
+
+    def test_version_increases_on_every_edge(self):
+        g = Graph()
+        seen = {g.version}
+        g.add_edge("A", "B", 1.0, 1)
+        seen.add(g.version)
+        g.add_edge("B", "C", 1.0, 1)
+        seen.add(g.version)
+        assert len(seen) == 3
+
+    def test_new_node_enters_ranking_immediately(self):
+        g = Graph()
+        g.add_edge("A", "B", 1.0, 1)
+        diffuse(g, "A")                      # 建立缓存
+        g.add_edge("B", "D", 9.0, 9)         # 引入新节点 D
+        assert "D" in diffuse(g, "A").scores

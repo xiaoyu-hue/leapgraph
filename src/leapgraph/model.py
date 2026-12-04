@@ -7,11 +7,16 @@
     - Edge 为不可变值对象，保证作为字典键或集合元素时行为稳定。
     - Graph 以规范化键 (min(a,b), max(a,b)) 存储无向边，保证边唯一。
     - adjacency 同步维护双向邻接，采样时无需遍历全部边。
+    - Graph 的三个结构属性（nodes / edges / adjacency）对外只读。
+      写入必须经 add_node / add_edge，否则 edges 与 adjacency 会分裂，
+      且 version 不变会让上层缓存（如 PPR 矩阵）继续返回过期结果。
 """
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
+from types import MappingProxyType
 
 
 class LeapGraphError(Exception):
@@ -114,7 +119,14 @@ class DiffusionResult:
         """取前 k 名（默认剔除种子本身），返回 (节点, 分数) 列表。
 
         剔除种子是检索评测的常规做法：种子恒为第一名，不参与命中统计。
+
+        边界语义与 ``RelatedResult.top`` 保持一致：
+        ``k=0`` 返回空元组，``k<0`` 抛 ``ValueError``，超出可用数量时返回全部。
         """
+        if k < 0:
+            raise ValueError(f"k 必须为非负整数，收到 {k}")
+        if k == 0:
+            return ()
         seed_set = set(self.seeds) if exclude_seeds else set()
         result: list[tuple[str, float]] = []
         for node in self.ranking:
@@ -170,7 +182,16 @@ class RelatedResult:
     ranking: tuple[str, ...]
 
     def top(self, k: int = 10) -> tuple[tuple[str, float], ...]:
-        """取前 k 名，返回 (节点, 分数) 列表。"""
+        """取前 k 名，返回 (节点, 分数) 列表。
+
+        边界语义与 ``DiffusionResult.top`` 保持一致：
+        ``k=0`` 返回空元组，``k<0`` 抛 ``ValueError``，超出可用数量时返回全部。
+        此前这里用切片实现，``k=-1`` 会静默返回「去掉最后一名」的结果。
+        """
+        if k < 0:
+            raise ValueError(f"k 必须为非负整数，收到 {k}")
+        if k == 0:
+            return ()
         return tuple((n, self.scores[n]) for n in self.ranking[:k])
 
 
@@ -207,25 +228,82 @@ class WalkResult:
 class Graph:
     """无向带权图。
 
-    内部同时维护 edges（规范化边表）与 adjacency（双向邻接表），
-    二者在 add_edge 时同步更新，保证一致性。
+    内部同时维护边表与双向邻接表，二者只经 add_node / add_edge 同步更新。
+    对外的 nodes / edges / adjacency 都是只读视图：直接改它们既不会同步另一套
+    结构，也不会递增 version，会让上层缓存（如 PPR 矩阵）继续返回过期结果。
     """
 
-    __slots__ = ("nodes", "edges", "adjacency", "_cooccurrence", "_version", "__weakref__")
+    __slots__ = (
+        "_nodes", "_edges", "_adjacency", "_cooccurrence", "_version",
+        "_nodes_view", "_edges_view", "_adjacency_view", "_adjacency_view_version",
+        "__weakref__",
+    )
 
     def __init__(self) -> None:
-        self.nodes: set[str] = set()
-        self.edges: dict[tuple[str, str], float] = {}
-        self.adjacency: dict[str, dict[str, float]] = {}
+        self._nodes: set[str] = set()
+        self._edges: dict[tuple[str, str], float] = {}
+        self._adjacency: dict[str, dict[str, float]] = {}
         self._cooccurrence: dict[tuple[str, str], int] = {}
         # 每次结构变更递增。上层（如稀疏矩阵缓存）可据此判断缓存是否过期，
         # 避免每次查询都重建；__weakref__ 让缓存能在图被回收时自动释放。
         self._version: int = 0
+        # 只读视图缓存。nodes 是快照，结构一变就要重建；edges 包的是同一个
+        # dict 的活引用，增删键会自动反映，无需重建；adjacency 内层每个节点
+        # 各包一层，重建代价随节点数线性增长，因此按版本号惰性重建。
+        self._nodes_view: frozenset[str] | None = None
+        self._edges_view: Mapping[tuple[str, str], float] | None = None
+        self._adjacency_view: Mapping[str, Mapping[str, float]] | None = None
+        self._adjacency_view_version: int = -1
 
     @property
     def version(self) -> int:
-        """结构版本号，每次 add_edge 递增；只增不减，仅供缓存失效判断。"""
+        """结构版本号，每次结构变更递增；只增不减，仅供缓存失效判断。"""
         return self._version
+
+    @property
+    def nodes(self) -> frozenset[str]:
+        """全部节点（只读）。新增节点请用 add_node 或 add_edge。"""
+        view = self._nodes_view
+        if view is None:
+            view = frozenset(self._nodes)
+            self._nodes_view = view
+        return view
+
+    @property
+    def edges(self) -> Mapping[tuple[str, str], float]:
+        """规范化键 (min,max) 到权重的映射（只读）。"""
+        view = self._edges_view
+        if view is None:
+            view = MappingProxyType(self._edges)
+            self._edges_view = view
+        return view
+
+    @property
+    def adjacency(self) -> Mapping[str, Mapping[str, float]]:
+        """节点到「邻居 → 权重」的映射（只读，内层同样只读）。"""
+        if self._adjacency_view is None or self._adjacency_view_version != self._version:
+            self._adjacency_view = MappingProxyType({
+                node: MappingProxyType(neighbors)
+                for node, neighbors in self._adjacency.items()
+            })
+            self._adjacency_view_version = self._version
+        return self._adjacency_view
+
+    def _touch(self) -> None:
+        """结构变更后统一收尾：递增版本号并让节点快照失效。"""
+        self._version += 1
+        self._nodes_view = None
+
+    def add_node(self, node: str) -> None:
+        """添加一个孤立节点（无边）。节点已存在时不做任何事。
+
+        反序列化、测试与增量学习都需要在图里留一个暂未连边的节点，
+        这条通路必须存在，否则调用方只能去改 nodes 属性，那会绕过版本号。
+        """
+        if node in self._nodes:
+            return
+        self._nodes.add(node)
+        self._touch()
 
     def add_edge(self, a: str, b: str, weight: float, cooccurrence: int) -> None:
         """添加或更新一条无向边，并同步维护节点集与邻接表。
@@ -233,21 +311,21 @@ class Graph:
         重复添加同一条边时，后一次覆盖前一次的权重与共现次数。
         """
         key = _normalize_pair(a, b)
-        self.nodes.add(a)
-        self.nodes.add(b)
-        self.edges[key] = weight
+        self._nodes.add(a)
+        self._nodes.add(b)
+        self._edges[key] = weight
         self._cooccurrence[key] = cooccurrence
-        self.adjacency.setdefault(a, {})[b] = weight
-        self.adjacency.setdefault(b, {})[a] = weight
-        self._version += 1
+        self._adjacency.setdefault(a, {})[b] = weight
+        self._adjacency.setdefault(b, {})[a] = weight
+        self._touch()
 
     def neighbors(self, node: str) -> dict[str, float]:
-        """返回节点的邻接字典；节点不存在时返回空字典。"""
-        return dict(self.adjacency.get(node, {}))
+        """返回节点的邻接字典副本；节点不存在时返回空字典。"""
+        return dict(self._adjacency.get(node, {}))
 
     def has_node(self, node: str) -> bool:
         """判断节点是否在图中。"""
-        return node in self.nodes
+        return node in self._nodes
 
     def cooccurrence(self, a: str, b: str) -> int:
         """返回两端共同出现次数；边不存在时返回 0。"""
@@ -255,13 +333,13 @@ class Graph:
 
     def weight(self, a: str, b: str) -> float | None:
         """返回无向边权重；边不存在时返回 None。"""
-        return self.edges.get(_normalize_pair(a, b))
+        return self._edges.get(_normalize_pair(a, b))
 
     def to_edges(self) -> list[Edge]:
         """把所有边转换为 Edge 列表，按 (source, target) 排序，便于稳定输出。"""
         result = [
             Edge(source=a, target=b, weight=w, cooccurrence=self._cooccurrence[(a, b)])
-            for (a, b), w in self.edges.items()
+            for (a, b), w in self._edges.items()
         ]
         result.sort(key=lambda e: (e.source, e.target))
         return result

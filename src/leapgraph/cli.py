@@ -34,6 +34,22 @@ from leapgraph import (
 from leapgraph.core.walking import InvalidParameterError
 from leapgraph.io.ingest import ingest_file, load_stopwords
 
+
+def _non_negative_int(raw: str) -> int:
+    """argparse 类型校验：非负整数。
+
+    结果类的 top() 现在对负数抛 ValueError，命令行这一层要提前拦住，
+    否则用户会看到 Python 调用栈而不是「参数不对」。
+    """
+    try:
+        value = int(raw)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"需要整数，收到 {raw!r}") from None
+    if value < 0:
+        raise argparse.ArgumentTypeError(f"不能为负数，收到 {value}")
+    return value
+
+
 # 内置演示数据（demo 子命令使用，不依赖外部文件）
 DEMO_EPISODES = [
     ["月色", "思念", "中秋", "烧烤"],
@@ -99,7 +115,7 @@ def build_parser() -> argparse.ArgumentParser:
         "-s", "--seed", required=True, action="append",
         help="种子概念，可重复指定多个",
     )
-    p_diffuse.add_argument("-k", "--top", type=int, default=10, help="输出前 k 名，默认 10")
+    p_diffuse.add_argument("-k", "--top", type=_non_negative_int, default=10, help="输出前 k 名，默认 10，不可为负")
     p_diffuse.add_argument(
         "--damping", type=float, default=0.85,
         help="阻尼系数，取值 (0,1)，越大扩散越远，默认 0.85",
@@ -111,7 +127,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_related = sub.add_parser("related", help="查询与某概念最相关的概念（自动选策略）")
     p_related.add_argument("-g", "--graph", required=True, help="图 JSON 文件")
     p_related.add_argument("-s", "--seed", required=True, help="种子概念")
-    p_related.add_argument("-k", "--top", type=int, default=10, help="输出前 k 名，默认 10")
+    p_related.add_argument("-k", "--top", type=_non_negative_int, default=10, help="输出前 k 名，默认 10，不可为负")
     p_related.add_argument(
         "--degree-threshold", type=int, default=4,
         help="度数达到该值时用一阶排序，低于则用扩散补全，默认 4",
@@ -276,15 +292,19 @@ def cmd_related(args: argparse.Namespace) -> int:
     return 0
 
 
-MIND_KEY_HELP = """\
-缺少大模型密钥，思维方法无法调用。
+MIND_CONFIG_HELP = """\
+大模型配置不完整，思维方法无法调用。
 
-请先在当前终端设置环境变量：
+请在当前终端设置两个环境变量（缺一不可）：
 
   export LEAPGRAPH_MIND_KEY="你的密钥"
+  export LEAPGRAPH_MIND_BASE_URL="https://你的服务/v1"
 
-设置后直接重跑本命令即可。密钥只从环境变量读取，
-不写入任何文件，也不会出现在日志或报错信息里。"""
+端点需为 OpenAI 兼容接口，通常以 /v1 结尾。LeapGraph 不内置默认端点，
+也不会把你的概念与文本发往任何第三方服务。
+
+设置后直接重跑本命令即可。密钥只从环境变量读取，不写入任何文件，
+也不会出现在日志或报错信息里。"""
 
 
 def _mind_slug(seed: str) -> str:
@@ -340,7 +360,7 @@ def cmd_mind(args: argparse.Namespace) -> int:
     try:
         cfg = LLMConfig.from_env()
     except RuntimeError:
-        print(MIND_KEY_HELP, file=sys.stderr)
+        print(MIND_CONFIG_HELP, file=sys.stderr)
         return 5
 
     if args.depth < 0:

@@ -75,7 +75,7 @@ class TestWalkResult:
 
     def test_no_neighbor_stops_early(self):
         g = Graph()
-        g.nodes.add("孤立")
+        g.add_node("孤立")
         result = random_walk(g, "孤立", WalkParams(steps=5, seed=1))
         assert result.path == ("孤立",)
         assert result.steps == ()
