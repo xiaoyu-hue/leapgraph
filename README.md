@@ -3,8 +3,8 @@
 > 从经验数据中学习概念关联、执行带温度的随机跳跃、并检测闭环的 Python 算法库。核心零依赖，扩散可选加速。
 
 ![Python](https://img.shields.io/badge/Python-3.11%20to%203.15-blue)
-![版本](https://img.shields.io/badge/version-0.7.1-green)
-![测试](https://img.shields.io/badge/tests-223%20passed-brightgreen)
+![版本](https://img.shields.io/badge/version-0.8.0-green)
+![测试](https://img.shields.io/badge/tests-236%20passed-brightgreen)
 ![覆盖率](https://img.shields.io/badge/coverage-92%25-brightgreen)
 ![依赖](https://img.shields.io/badge/core%20deps-none-brightgreen)
 ![CI](https://github.com/xiaoyu-hue/leapgraph/actions/workflows/ci.yml/badge.svg)
@@ -67,7 +67,7 @@ leapgraph cycles -g graph.json --max-length 3
 - **全图相关度排序**：个性化 PageRank（PPR）扩散，给出全图每个节点的相关度与稳定排序；无随机源，同输入必同输出。
 - **相关概念查询**（`related()`）：按种子度数自动在"一阶邻居排序"与"扩散补全"之间切换，调用方无需判断。
 - **闭环检测**：枚举简单环（长度 ≥ 3，排除 A→B→A 的往返），规范化去重。
-- **可选的结构化联想**（`leapgraph.mind`，0.7.0 新增）：把发散、收敛、分层、闭环、类比、追问本质六种思维操作编排成可展开的思维网络（详见[结构化联想](#结构化联想可选)）。
+- **可选的结构化联想**（`leapgraph.mind`，0.7.0 新增，0.8.0 起有命令行）：把发散、收敛、分层、闭环、类比、追问本质六种思维操作编排成可展开的思维网络，`leapgraph mind 概念` 一条命令跑完（详见[结构化联想](#结构化联想可选)）。
 - **核心零依赖**：默认安装只用 Python 标准库；`[fast]` 与 `[ingest]` 是可选加速/摄入层。
 - **双入口**：Python API 与命令行共享同一套应用层逻辑，行为一致。
 - **可复现**：随机种子外部注入，固定种子后游走结果完全一致。
@@ -95,7 +95,7 @@ pip install "leapgraph[dev]"           # 开发：测试、覆盖率、类型检
 验证安装：
 
 ```bash
-leapgraph --version    # 预期：leapgraph 0.7.1
+leapgraph --version    # 预期：leapgraph 0.8.0
 ```
 
 `leapgraph` 命令由 `[project.scripts]` 注册；若不在 PATH 中，可用 `python -m leapgraph.cli` 等价调用。
@@ -179,7 +179,10 @@ for node, score in r.top(10):
 | `diffuse` | 全图相关度排序 | `-g` 图，`-s` 种子（可重复），`-k` 前 k 名，`--damping`，`--include-seeds` |
 | `related` | 查询最相关概念，自动选策略 | `-g` 图，`-s` 种子，`-k` 前 k 名，`--degree-threshold`，`--hub-penalty` |
 | `demo` | 用内置数据跑通全流程 | 无 |
+| `mind` | 六种思维算子跑成思维网络 | `种子`（位置参数），`--cycle`，`--depth`，`--branches`，`--workers`，`-o` 输出目录，`--format`，`-q` |
 | `--version` | 打印版本号 | 无 |
+
+前七个命令是确定性的，不联网、不需要密钥；`mind` 需要大模型密钥，见[结构化联想](#结构化联想可选)。
 
 用 `examples/episodes.json` 的真实输出：
 
@@ -199,7 +202,7 @@ $ leapgraph cycles -g graph.json --max-length 3
   ...
 ```
 
-**退出码**：0 成功；1 未预期错误；2 输入数据或参数错误；3 图文件版本不兼容；4 起点不在图中。脚本可直接依赖退出码做自动化判断。
+**退出码**：0 成功；1 未预期错误；2 输入数据或参数错误；3 图文件版本不兼容；4 起点不在图中；5 环境或配置缺失（如 `mind` 没有密钥）。脚本可直接依赖退出码做自动化判断。
 
 ## 结构化联想（可选）
 
@@ -218,6 +221,38 @@ $ leapgraph cycles -g graph.json --max-length 3
 
 算子要求大模型返回 JSON，再按字段校验：截断的响应解析不出来，会被判为残缺并自动重试，而不是"看起来有内容"就通过。闭环与主链、跳跃分支之间互不依赖，各自并发执行，端到端耗时明显低于全串行。
 
+### 命令行用法
+
+0.8.0 起有 `leapgraph mind`，不用写代码就能跑：
+
+```bash
+export LEAPGRAPH_MIND_KEY="你的密钥"    # 只从环境变量读，不写入任何文件
+
+leapgraph mind 大树                     # 跑六步，结果打印到终端
+leapgraph mind 大树 -o 输出/            # 同时存成 mind-大树.md 与 mind-大树.json
+leapgraph mind 大树 --depth 1 -q        # 网状跳跃展开一层，不打印进度
+```
+
+进度和每步耗时走 stderr，只有结果走 stdout，所以重定向是安全的：
+
+```bash
+leapgraph mind 大树 -q > 大树.txt
+```
+
+| 参数 | 作用 | 默认 |
+|---|---|---|
+| `--cycle 节点串` | 给⑤闭环用的节点串，如 `"养料→树木→落叶→腐朽"` | 跳过该步 |
+| `--depth N` | 网状跳跃深度，每加一层调用次数成倍增长 | 0 |
+| `--branches N` | 跳跃展开的分支上限 | 3 |
+| `--workers N` | 并发上限，免费端点建议不超过 3 | 3 |
+| `-o 目录` | 写出 `mind-<种子>.md` 与 `.json` | 不写文件 |
+| `--format` | `both` / `md` / `json`，配合 `-o` | `both` |
+| `-q` | 只输出结果，不打印进度与计时 | 关 |
+
+没有密钥时不会抛 Python 调用栈，而是给出可直接照做的设置步骤，退出码 5。JSON 产物含 `seed`、`steps`（每步的 op / label / content / complete / data）、`branches` 和 `meta`，可被下游程序直接消费。
+
+### Python 用法
+
 ```python
 from leapgraph.mind import LLMConfig, LLMClient, think
 
@@ -232,8 +267,9 @@ print("不完整步骤：", mm.incomplete or "无")
 
 - 该扩展由大模型生成内容，**非确定性、不可复现**，与核心库的确定性算法是两种性质。
 - 需自备 OpenAI 兼容端点，key 从环境变量 `LEAPGRAPH_MIND_KEY`（兼容 `HMS_KEY`）读取，禁止硬编码；默认端点为第三方中转，生产建议换稳定服务。
-- 生僻专名的响应明显更慢（实测单个概念可达数分钟），可能触发重试；仍不完整时会明确标注，不会静默通过。闭环的"结构"由算法保证，"语义"由大模型生成。
-- 核心库零依赖不变：必须显式 `from leapgraph.mind import ...` 才加载，`import leapgraph` 不触发任何大模型代码。
+- **慢是端点的锅，不是代码的锅**：实测常见概念约 175 秒 / 11 次调用，生僻专名约 374 秒 / 7 次调用。缓存命中后重复概念秒回，但首次必然要等。想要更快只能换端点，代码层面已用并发压到接近下限。
+- 生僻专名的响应更容易被截断，可能触发重试；仍不完整时会明确标注，不会静默通过。闭环的"结构"由算法保证，"语义"由大模型生成。
+- 核心库零依赖不变：必须显式 `from leapgraph.mind import ...` 或调用 `leapgraph mind` 才加载，`import leapgraph` 不触发任何大模型代码。
 
 ## 核心概念
 
@@ -309,7 +345,7 @@ leapgraph/
 │   ├── service.py           # 应用层：LeapGraph 门面
 │   ├── cli.py               # 适配层：命令行
 │   └── py.typed             # PEP 561 类型标记
-├── tests/                   # 223 项单元测试（含 mind 的 30 项 mock 测试）
+├── tests/                   # 236 项单元测试（含 mind 的 43 项 mock 测试）
 ├── benchmark/               # 可复现基准与规模压测
 ├── .github/workflows/       # CI：3 平台 × 5 版本 + 打包；Publish：tag 触发
 ├── docs/                    # 项目文档
@@ -330,7 +366,7 @@ python -m pytest -q --cov=leapgraph --cov-report=term-missing # 覆盖率
 python -m mypy src/leapgraph                                  # 类型检查
 ```
 
-当前：223 项测试全部通过（含 mind 扩展 30 项 mock 测试，不联网）；覆盖率 92%（门槛 85%）。测试覆盖权重学习、温度效应、种子复现、环去重、数据清洗、序列化往返、版本校验、端到端流程、命令行退出码、全角归一、扩散收敛与双后端一致性、相关查询路由、mind 算子的 JSON 字段校验、残缺重试、并发编排与缓存等。
+当前：236 项测试全部通过（含 mind 扩展 43 项 mock 测试，不联网）；覆盖率 92%（门槛 85%）。测试覆盖权重学习、温度效应、种子复现、环去重、数据清洗、序列化往返、版本校验、端到端流程、命令行退出码、全角归一、扩散收敛与双后端一致性、相关查询路由、mind 算子的 JSON 字段校验、残缺重试、并发编排与缓存等。
 
 ## 性能
 

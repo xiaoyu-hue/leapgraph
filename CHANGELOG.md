@@ -4,6 +4,26 @@
 
 格式遵循 [Keep a Changelog 1.1.0](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循[语义化版本 2.0.0](https://semver.org/lang/zh-CN/spec/v2.0.0.html)。每条变更按类型归类：新增（Added）、变更（Changed）、修复（Fixed）、废弃（Deprecated）、移除（Removed）、安全（Security）。版本按时间倒序排列。
 
+## [0.8.0] - 2026-12-04
+
+这一版把 `leapgraph.mind` 从「库接口」做成「能天天用的命令」。核心算法、公开 API 与零依赖承诺均不变。
+
+### 新增
+
+- **`leapgraph mind` 命令行子命令**。不用写 Python 就能跑完六步：`leapgraph mind 大树`、`leapgraph mind 大树 -o 输出/`、`leapgraph mind 大树 --depth 1 -q`。参数覆盖 `--cycle`（闭环节点串）、`--depth`（跳跃深度）、`--branches`（分支上限）、`--workers`（并发上限）、`-o`（输出目录）、`--format`（both/md/json）、`-q`（静默）。
+- **结果可归档**。`-o` 给定时写出 `mind-<种子>.md` 与 `mind-<种子>.json`。Markdown 带元信息表（模型、生成时间、耗时、调用次数、不完整步骤）与六步小节；JSON 含 `seed`、`steps`（每步 op / label / content / complete / data）、`branches`、`meta`，可被下游程序直接消费。种子里的路径分隔符会被替换，防止写到目录之外。
+- **配置缺失给可照做的提示**。没有密钥时不抛调用栈，而是打印 `export LEAPGRAPH_MIND_KEY="你的密钥"` 的设置步骤，退出码 5。模型调用失败退出码 1 并提示排队/限流的可能；`--depth` 为负、`--workers` < 1 退出码 2。
+- **`MindMap.to_dict()`** 与 `STEP_LABELS` 导出，供上游程序序列化或复用六步展示名。
+
+### 变更
+
+- **进度与结果分流**。编排器与客户端的进度、每步耗时、重试提示全部改走 stderr，stdout 只留结果，因此 `leapgraph mind 大树 -q > 结果.txt` 重定向是安全的。此前进度混在 stdout，会污染重定向内容。
+- `leapgraph mind` 在函数内延迟导入思维子包，其余子命令的启动开销与依赖不受影响。
+
+### 测试
+
+- 新增 13 项 CLI 用例（全部 mock，不联网）：缺密钥的退出码与提示文案、无调用栈、六步渲染、md/json 双写内容校验、单格式、危险种子的文件名净化、`-q` 静默、参数透传、负深度拒绝、模型失败退出码、残缺步骤上报。mind 相关测试 30 → 43 项，全量 223 → 236 项通过。
+
 ## [0.7.1] - 2026-12-04
 
 这一版只改 `leapgraph.mind` 的内部实现，核心算法、公开 API 与零依赖承诺均不变。

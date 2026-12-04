@@ -33,13 +33,13 @@ from .operators import (
     render,
     validate,
 )
-from .orchestrator import MindMap, MindNode, think
+from .orchestrator import STEP_LABELS, MindMap, MindNode, think
 
 __all__ = [
     "LLMClient", "LLMConfig",
     "OperatorResult",
     "diverge", "converge", "layer", "cycle", "analogy", "essence",
     "validate", "render", "collect_items",
-    "MindMap", "MindNode", "think",
+    "MindMap", "MindNode", "think", "STEP_LABELS",
     "clear_cache",
 ]

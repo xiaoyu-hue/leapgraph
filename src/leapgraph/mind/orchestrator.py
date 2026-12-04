@@ -14,6 +14,7 @@
 """
 from __future__ import annotations
 
+import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -21,6 +22,17 @@ from dataclasses import dataclass, field
 from . import operators
 from .llm import LLMClient
 from .operators import OperatorResult
+
+
+# 六步的展示名，CLI 与 render 共用，顺序即主链顺序。
+STEP_LABELS: tuple[tuple[str, str], ...] = (
+    ("essence", "① 追问本质"),
+    ("diverge", "② 发散成树"),
+    ("layer", "③ 分层切面"),
+    ("converge", "④ 收敛归一"),
+    ("cycle", "⑤ 闭环回起点"),
+    ("analogy", "⑥ 类比迁移"),
+)
 
 
 @dataclass
@@ -43,6 +55,15 @@ class MindNode:
             lines.append(ch.render(indent + 1))
         return "\n".join(lines)
 
+    def to_dict(self) -> dict:
+        return {
+            "op": self.op,
+            "concept": self.concept,
+            "content": self.content,
+            "complete": self.complete,
+            "children": [c.to_dict() for c in self.children],
+        }
+
 
 @dataclass
 class MindMap:
@@ -60,14 +81,30 @@ class MindMap:
         r = self.results.get(key)
         return r.content if r else ""
 
+    def to_dict(self) -> dict:
+        """导出为可序列化字典（JSON 友好），供 CLI 写盘或上游程序消费。"""
+        steps = []
+        for key, _label in STEP_LABELS:
+            r = self.results.get(key)
+            if not r:
+                continue
+            steps.append({
+                "op": key,
+                "label": dict(STEP_LABELS)[key],
+                "content": r.content,
+                "complete": r.complete,
+                "data": r.data,
+            })
+        return {
+            "seed": self.seed,
+            "steps": steps,
+            "branches": [b.to_dict() for b in self.branches],
+            "incomplete": self.incomplete,
+        }
+
     def render(self) -> str:
         out = [f"{'=' * 60}", f"思维网络 · 种子「{self.seed}」", f"{'=' * 60}"]
-        labels = [
-            ("essence", "① 追问本质"), ("diverge", "② 发散成树"),
-            ("layer", "③ 分层切面"), ("converge", "④ 收敛归一"),
-            ("cycle", "⑤ 闭环回起点"), ("analogy", "⑥ 类比迁移"),
-        ]
-        for key, label in labels:
+        for key, label in STEP_LABELS:
             r = self.results.get(key)
             if not r:
                 continue
@@ -118,7 +155,7 @@ def think(
         prior[key] = r.content
         if verbose:
             flag = "" if r.complete else " [不完整]"
-            print(f"  [{key}] {elapsed:.1f}s{flag}", flush=True)
+            print(f"  [{key}] {elapsed:.1f}s{flag}", file=sys.stderr, flush=True)
 
     def step(key: str, op, *args, ctx_keys: list[str] | None = None, **kwargs) -> OperatorResult:
         ctx = operators._ctx_block(prior, ctx_keys or [])
@@ -128,7 +165,7 @@ def think(
         return r
 
     if verbose:
-        print(f"开始思考「{seed}」…", flush=True)
+        print(f"开始思考「{seed}」…", file=sys.stderr, flush=True)
 
     nodes = [n.strip() for n in include_cycle.replace("→", " ").split() if n.strip()] if include_cycle else []
 

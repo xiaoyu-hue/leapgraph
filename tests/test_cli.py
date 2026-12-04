@@ -6,6 +6,8 @@ import pytest
 
 from leapgraph import __version__
 from leapgraph.cli import main
+from leapgraph.mind import MindMap, MindNode, OperatorResult
+from leapgraph.mind.llm import ENV_KEY, ENV_KEY_LEGACY
 
 
 class TestHelpAndVersion:
@@ -25,7 +27,10 @@ class TestHelpAndVersion:
         assert main([]) == 0
         assert "usage" in capsys.readouterr().out.lower()
 
-    @pytest.mark.parametrize("cmd", ["learn", "walk", "cycles", "diffuse", "related", "demo", "ingest"])
+    @pytest.mark.parametrize(
+        "cmd",
+        ["learn", "walk", "cycles", "diffuse", "related", "demo", "ingest", "mind"],
+    )
     def test_subcommand_help(self, cmd, capsys):
         with pytest.raises(SystemExit) as exc:
             main([cmd, "--help"])
@@ -202,3 +207,134 @@ class TestIngest:
         ])
         assert code == 2
         assert "自定义词典不存在" in capsys.readouterr().err
+
+
+# --- mind 子命令（全程 mock，不联网）----------------------------------------
+
+def _fake_map(seed: str, incomplete: bool = False) -> MindMap:
+    """构造一张固定的思维网络，替代真实大模型输出。"""
+    m = MindMap(seed=seed)
+    m.results = {
+        "essence": OperatorResult("树是把阳光变成木材的机器", True, {"本质": "能量转换"}),
+        "diverge": OperatorResult("树干\n树叶\n根系", True, {"上位": ["植物"]}),
+        "layer": OperatorResult("形态：树冠\n生态：树荫", True, {"形态": ["树冠"]}),
+        "converge": OperatorResult("共同指向持续生长", True, {"归纳中心": "生长"}),
+        "cycle": OperatorResult("落叶化作养料回到根", not incomplete, {"闭环解释": "循环"}),
+        "analogy": OperatorResult("像河流，都从主干分叉", True, {"类比对象": "河流"}),
+    }
+    m.branches = [MindNode(op="jump", concept="树干", content="essence: 输送通道")]
+    return m
+
+
+@pytest.fixture
+def mind_env(tmp_path, monkeypatch):
+    """提供假密钥与独立缓存目录，确保测试不联网也不污染用户缓存。"""
+    monkeypatch.setenv(ENV_KEY, "hms-fake-key-for-test-1234")
+    monkeypatch.delenv(ENV_KEY_LEGACY, raising=False)
+    monkeypatch.setenv("LEAPGRAPH_MIND_CACHE", str(tmp_path / "cache"))
+    return tmp_path
+
+
+class TestMindCommand:
+    def test_missing_key_gives_actionable_help(self, monkeypatch, capsys):
+        """缺密钥时退出码 5，且提示必须能让用户照着做。"""
+        monkeypatch.delenv(ENV_KEY, raising=False)
+        monkeypatch.delenv(ENV_KEY_LEGACY, raising=False)
+        assert main(["mind", "大树"]) == 5
+        err = capsys.readouterr().err
+        assert ENV_KEY in err
+        assert "export" in err
+
+    def test_missing_key_never_prints_traceback(self, capsys):
+        """缺密钥是配置问题，不该让用户看到 Python 调用栈。"""
+        assert main(["mind", "大树"]) in (0, 5)
+        assert "Traceback" not in capsys.readouterr().err
+
+    def test_renders_six_steps(self, mind_env, monkeypatch, capsys):
+        monkeypatch.setattr("leapgraph.mind.think", lambda *a, **k: _fake_map("大树"))
+        assert main(["mind", "大树"]) == 0
+        out = capsys.readouterr().out
+        assert "追问本质" in out and "类比迁移" in out
+        assert "树干" in out
+
+    def test_writes_markdown_and_json(self, mind_env, monkeypatch, capsys):
+        monkeypatch.setattr("leapgraph.mind.think", lambda *a, **k: _fake_map("大树"))
+        out_dir = mind_env / "out"
+        assert main(["mind", "大树", "-o", str(out_dir)]) == 0
+
+        md = (out_dir / "mind-大树.md").read_text(encoding="utf-8")
+        assert md.startswith("# 思维网络 ·「大树」")
+        assert "| 模型 |" in md and "| 耗时 |" in md
+        assert "## ① 追问本质" in md
+        assert "⑦ 跳跃展开" in md
+
+        payload = json.loads((out_dir / "mind-大树.json").read_text(encoding="utf-8"))
+        assert payload["seed"] == "大树"
+        assert [s["op"] for s in payload["steps"]][0] == "essence"
+        assert payload["meta"]["种子"] == "大树"
+        assert payload["branches"][0]["concept"] == "树干"
+
+    def test_format_md_only(self, mind_env, monkeypatch):
+        monkeypatch.setattr("leapgraph.mind.think", lambda *a, **k: _fake_map("大树"))
+        out_dir = mind_env / "out"
+        assert main(["mind", "大树", "-o", str(out_dir), "--format", "md"]) == 0
+        assert (out_dir / "mind-大树.md").exists()
+        assert not (out_dir / "mind-大树.json").exists()
+
+    def test_unsafe_seed_becomes_safe_filename(self, mind_env, monkeypatch):
+        """种子含路径分隔符时不能写出到目录之外。"""
+        monkeypatch.setattr("leapgraph.mind.think", lambda *a, **k: _fake_map("a/b"))
+        out_dir = mind_env / "out"
+        assert main(["mind", "a/b", "-o", str(out_dir)]) == 0
+        names = [p.name for p in out_dir.iterdir()]
+        assert names and all("/" not in n for n in names)
+
+    def test_quiet_suppresses_progress(self, mind_env, monkeypatch, capsys):
+        monkeypatch.setattr("leapgraph.mind.think", lambda *a, **k: _fake_map("大树"))
+        assert main(["mind", "大树", "-q"]) == 0
+        captured = capsys.readouterr()
+        assert "完成：" not in captured.err
+        assert "追问本质" in captured.out
+
+    def test_depth_zero_still_mentions_save_hint(self, mind_env, monkeypatch, capsys):
+        monkeypatch.setattr("leapgraph.mind.think", lambda *a, **k: _fake_map("大树"))
+        assert main(["mind", "大树"]) == 0
+        assert "-o" in capsys.readouterr().err
+
+    def test_negative_depth_rejected(self, mind_env, monkeypatch, capsys):
+        monkeypatch.setattr("leapgraph.mind.think", lambda *a, **k: _fake_map("大树"))
+        assert main(["mind", "大树", "--depth", "-1"]) == 2
+        assert "--depth" in capsys.readouterr().err
+
+    def test_model_failure_exit_code(self, mind_env, monkeypatch, capsys):
+        def boom(*a, **k):
+            raise RuntimeError("大模型调用失败（重试耗尽，最后状态码 502）")
+
+        monkeypatch.setattr("leapgraph.mind.think", boom)
+        assert main(["mind", "大树"]) == 1
+        assert "思考失败" in capsys.readouterr().err
+
+    def test_incomplete_steps_are_reported(self, mind_env, monkeypatch, capsys):
+        monkeypatch.setattr(
+            "leapgraph.mind.think", lambda *a, **k: _fake_map("大树", incomplete=True)
+        )
+        assert main(["mind", "大树"]) == 0
+        assert "不完整步骤" in capsys.readouterr().err
+
+    def test_options_passed_through(self, mind_env, monkeypatch):
+        seen: dict = {}
+
+        def spy(client, seed, **kwargs):
+            seen.update(kwargs, seed=seed)
+            return _fake_map(seed)
+
+        monkeypatch.setattr("leapgraph.mind.think", spy)
+        assert main([
+            "mind", "大树", "--cycle", "养料→树木→落叶",
+            "--depth", "1", "--branches", "2", "--workers", "2", "-q",
+        ]) == 0
+        assert seen["seed"] == "大树"
+        assert seen["include_cycle"] == "养料→树木→落叶"
+        assert seen["expand_depth"] == 1
+        assert seen["max_branches"] == 2
+        assert seen["max_workers"] == 2

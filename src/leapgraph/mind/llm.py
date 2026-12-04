@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import sys
 import threading
 import time
 import urllib.error
@@ -97,13 +98,13 @@ class LLMClient:
                         raise RuntimeError(f"解析大模型响应失败：{type(exc).__name__}") from exc
                 wait = 20 if "upstream_busy" in body else (8 + attempt * 6)
                 if self.verbose:
-                    print(f"    [LLM {code}] 重试 {attempt + 1}/{self.cfg.max_retries}，等待 {wait}s", flush=True)
+                    print(f"    [LLM {code}] 重试 {attempt + 1}/{self.cfg.max_retries}，等待 {wait}s", file=sys.stderr, flush=True)
                 time.sleep(wait)
             except (urllib.error.URLError, OSError, subprocess.SubprocessError):
                 last_code = "NETWORK"
                 wait = 8 + attempt * 6
                 if self.verbose:
-                    print(f"    [LLM 网络错误] 重试 {attempt + 1}/{self.cfg.max_retries}，等待 {wait}s", flush=True)
+                    print(f"    [LLM 网络错误] 重试 {attempt + 1}/{self.cfg.max_retries}，等待 {wait}s", file=sys.stderr, flush=True)
                 time.sleep(wait)
 
         raise RuntimeError(f"大模型调用失败（重试耗尽，最后状态码 {last_code}）")

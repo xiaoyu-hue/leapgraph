@@ -3,7 +3,8 @@
 本层是唯一把异常转成用户可读信息并设置退出码的地方，库使用者直接面向异常编程。
 
 退出码约定：
-    0 成功；1 未预期错误；2 输入数据/参数错误；3 版本不兼容；4 起点不存在。
+    0 成功；1 未预期错误；2 输入数据/参数错误；3 版本不兼容；4 起点不存在；
+    5 环境/配置缺失（如 mind 子命令没有大模型密钥）。
 """
 
 from __future__ import annotations
@@ -11,6 +12,8 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import time
+from datetime import datetime
 from pathlib import Path
 
 from leapgraph import (
@@ -119,6 +122,33 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     sub.add_parser("demo", help="用内置数据跑通全流程")
+
+    p_mind = sub.add_parser(
+        "mind",
+        help="用大模型跑六个思维算子，展开成一张思维网络（需密钥，耗时数十秒到数分钟）",
+    )
+    p_mind.add_argument("seed", help="种子概念，例如 大树")
+    p_mind.add_argument(
+        "--cycle", metavar="节点串",
+        help='⑤闭环用的节点串，如 "养料→树木→落叶→腐朽"；不给则跳过该步',
+    )
+    p_mind.add_argument(
+        "--depth", type=int, default=0,
+        help="网状跳跃深度，0 不展开（默认）；每加一层调用次数成倍增长",
+    )
+    p_mind.add_argument("--branches", type=int, default=3, help="跳跃展开的分支上限，默认 3")
+    p_mind.add_argument(
+        "--workers", type=int, default=3, help="并发上限，免费端点建议不超过 3，默认 3"
+    )
+    p_mind.add_argument(
+        "-o", "--out", metavar="目录",
+        help="输出目录；给定时写出 mind-<种子>.md 与 mind-<种子>.json",
+    )
+    p_mind.add_argument(
+        "--format", choices=["both", "md", "json"], default="both",
+        help="配合 -o 决定写哪些格式，默认 both",
+    )
+    p_mind.add_argument("-q", "--quiet", action="store_true", help="不打印进度与计时，只输出结果")
 
     return parser
 
@@ -246,6 +276,149 @@ def cmd_related(args: argparse.Namespace) -> int:
     return 0
 
 
+MIND_KEY_HELP = """\
+缺少大模型密钥，思维方法无法调用。
+
+请先在当前终端设置环境变量：
+
+  export LEAPGRAPH_MIND_KEY="你的密钥"
+
+设置后直接重跑本命令即可。密钥只从环境变量读取，
+不写入任何文件，也不会出现在日志或报错信息里。"""
+
+
+def _mind_slug(seed: str) -> str:
+    """把种子概念转成安全的文件名片段。"""
+    bad = set('\\/:*?"<>|')
+    cleaned = "".join("_" if (c in bad or c.isspace()) else c for c in seed).strip("._")
+    return (cleaned or "mind")[:40]
+
+
+def _render_branch_md(node, level: int) -> str:
+    """把跳跃分支渲染成 Markdown 小节。"""
+    level = min(level, 6)
+    out = [f"{'#' * level} {node.concept}", ""]
+    if node.content.strip():
+        out += [node.content.strip(), ""]
+    if not node.complete:
+        out += ["> 该分支输出不完整。", ""]
+    for child in node.children:
+        out.append(_render_branch_md(child, level + 1))
+    return "\n".join(out)
+
+
+def _render_mind_md(mm, meta: dict[str, str]) -> str:
+    """把思维网络渲染成可归档的 Markdown。"""
+    from leapgraph.mind import STEP_LABELS
+
+    out = [f"# 思维网络 ·「{mm.seed}」", "", "| 项目 | 内容 |", "|---|---|"]
+    out += [f"| {k} | {v} |" for k, v in meta.items()]
+    out.append("")
+    for key, label in STEP_LABELS:
+        r = mm.results.get(key)
+        if not r:
+            continue
+        flag = "" if r.complete else "（输出不完整）"
+        out += [f"## {label}{flag}", "", r.content.strip(), ""]
+    if mm.branches:
+        out += [f"## ⑦ 跳跃展开（{len(mm.branches)} 支）", ""]
+        for b in mm.branches:
+            out.append(_render_branch_md(b, 3))
+    if mm.incomplete:
+        out += ["---", "", f"> 不完整步骤：{'、'.join(mm.incomplete)}", ""]
+    return "\n".join(out).rstrip() + "\n"
+
+
+def cmd_mind(args: argparse.Namespace) -> int:
+    # 延迟导入：只有本子命令才加载思维方法子包，其余命令不受影响。
+    try:
+        from leapgraph.mind import LLMClient, LLMConfig, think
+    except ImportError as exc:
+        print(f"错误：无法加载思维方法子包（{exc}）", file=sys.stderr)
+        return 5
+
+    try:
+        cfg = LLMConfig.from_env()
+    except RuntimeError:
+        print(MIND_KEY_HELP, file=sys.stderr)
+        return 5
+
+    if args.depth < 0:
+        print("参数错误：--depth 不能为负", file=sys.stderr)
+        return 2
+    if args.workers < 1:
+        print("参数错误：--workers 至少为 1", file=sys.stderr)
+        return 2
+
+    quiet = args.quiet
+    if not quiet:
+        print(f"模型 {cfg.model}（密钥 {cfg.masked_key()}）", file=sys.stderr)
+
+    client = LLMClient(cfg, verbose=not quiet)
+    started = time.perf_counter()
+    try:
+        mm = think(
+            client,
+            args.seed,
+            include_cycle=args.cycle,
+            expand_depth=args.depth,
+            max_branches=args.branches,
+            max_workers=args.workers,
+            verbose=not quiet,
+        )
+    except KeyboardInterrupt:
+        print("\n已中断，未写出任何文件。", file=sys.stderr)
+        return 1
+    except RuntimeError as exc:
+        print(f"思考失败：{exc}", file=sys.stderr)
+        print("提示：免费端点可能排队或限流，稍后重试通常可恢复。", file=sys.stderr)
+        return 1
+    elapsed = time.perf_counter() - started
+
+    print(mm.render())
+
+    if not quiet:
+        tail = f"完成：{elapsed:.1f}s，{client.calls} 次模型调用"
+        if mm.incomplete:
+            tail += f"；不完整步骤：{'、'.join(mm.incomplete)}"
+        print("\n" + tail, file=sys.stderr)
+
+    if not args.out:
+        if not quiet:
+            print("提示：加 -o 目录 可把结果存成 Markdown 与 JSON 文件。", file=sys.stderr)
+        return 0
+
+    out_dir = Path(args.out)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    slug = _mind_slug(args.seed)
+    meta = {
+        "种子": mm.seed,
+        "模型": cfg.model,
+        "生成时间": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "耗时": f"{elapsed:.1f}s",
+        "模型调用": f"{client.calls} 次",
+        "跳跃深度": str(args.depth),
+        "不完整步骤": "、".join(mm.incomplete) if mm.incomplete else "无",
+    }
+
+    written: list[Path] = []
+    if args.format in ("both", "md"):
+        p = out_dir / f"mind-{slug}.md"
+        p.write_text(_render_mind_md(mm, meta), encoding="utf-8")
+        written.append(p)
+    if args.format in ("both", "json"):
+        p = out_dir / f"mind-{slug}.json"
+        p.write_text(
+            json.dumps({"meta": meta, **mm.to_dict()}, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        written.append(p)
+
+    for p in written:
+        print(f"已保存 → {p}", file=sys.stderr)
+    return 0
+
+
 HANDLERS = {
     "learn": cmd_learn,
     "walk": cmd_walk,
@@ -254,6 +427,7 @@ HANDLERS = {
     "related": cmd_related,
     "demo": cmd_demo,
     "ingest": cmd_ingest,
+    "mind": cmd_mind,
 }
 
 
