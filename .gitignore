@@ -19,3 +19,5 @@ examples/real-corpus.json
 examples/validate.py
 docs/07-真实数据验证报告.md
 docs/07-技术路线调研.md
+docs/08-结构化联想算法创新方案.md
+docs/09-方法算子化架构设计.md
