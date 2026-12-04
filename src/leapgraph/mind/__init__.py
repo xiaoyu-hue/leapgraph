@@ -29,8 +29,9 @@ from .operators import (
     cycle,
     diverge,
     essence,
-    is_complete,
     layer,
+    render,
+    validate,
 )
 from .orchestrator import MindMap, MindNode, think
 
@@ -38,7 +39,7 @@ __all__ = [
     "LLMClient", "LLMConfig",
     "OperatorResult",
     "diverge", "converge", "layer", "cycle", "analogy", "essence",
-    "is_complete", "collect_items",
+    "validate", "render", "collect_items",
     "MindMap", "MindNode", "think",
     "clear_cache",
 ]

@@ -3,8 +3,8 @@
 > 从经验数据中学习概念关联、执行带温度的随机跳跃、并检测闭环的 Python 算法库。核心零依赖，扩散可选加速。
 
 ![Python](https://img.shields.io/badge/Python-3.11%20to%203.15-blue)
-![版本](https://img.shields.io/badge/version-0.7.0-green)
-![测试](https://img.shields.io/badge/tests-213%20passed-brightgreen)
+![版本](https://img.shields.io/badge/version-0.7.1-green)
+![测试](https://img.shields.io/badge/tests-223%20passed-brightgreen)
 ![覆盖率](https://img.shields.io/badge/coverage-92%25-brightgreen)
 ![依赖](https://img.shields.io/badge/core%20deps-none-brightgreen)
 ![CI](https://github.com/xiaoyu-hue/leapgraph/actions/workflows/ci.yml/badge.svg)
@@ -95,7 +95,7 @@ pip install "leapgraph[dev]"           # 开发：测试、覆盖率、类型检
 验证安装：
 
 ```bash
-leapgraph --version    # 预期：leapgraph 0.7.0
+leapgraph --version    # 预期：leapgraph 0.7.1
 ```
 
 `leapgraph` 命令由 `[project.scripts]` 注册；若不在 PATH 中，可用 `python -m leapgraph.cli` 等价调用。
@@ -203,7 +203,7 @@ $ leapgraph cycles -g graph.json --max-length 3
 
 ## 结构化联想（可选）
 
-0.7.0 新增 `leapgraph.mind` 子包，把六种思维操作固化为算子并编排成一张可展开的思维网络：
+0.7.0 新增 `leapgraph.mind` 子包，把六种思维操作固化为算子并编排成一张可展开的思维网络（0.7.1 起改为结构化输出并支持有限并发）：
 
 | 算子 | 作用 |
 |---|---|
@@ -215,6 +215,8 @@ $ leapgraph cycles -g graph.json --max-length 3
 | `essence` | 追问本质：第一性原理回答 |
 
 编排器 `think()` 串起六步，实现上下文传递（后续算子接着前面的结论往下想）、网状跳跃（发散节点可继续展开）、残缺可见（输出不完整时明确标注）。
+
+算子要求大模型返回 JSON，再按字段校验：截断的响应解析不出来，会被判为残缺并自动重试，而不是"看起来有内容"就通过。闭环与主链、跳跃分支之间互不依赖，各自并发执行，端到端耗时明显低于全串行。
 
 ```python
 from leapgraph.mind import LLMConfig, LLMClient, think
@@ -230,7 +232,7 @@ print("不完整步骤：", mm.incomplete or "无")
 
 - 该扩展由大模型生成内容，**非确定性、不可复现**，与核心库的确定性算法是两种性质。
 - 需自备 OpenAI 兼容端点，key 从环境变量 `LEAPGRAPH_MIND_KEY`（兼容 `HMS_KEY`）读取，禁止硬编码；默认端点为第三方中转，生产建议换稳定服务。
-- 生僻专名可能输出不完整（会明确标注）；闭环的"结构"由算法保证，"语义"由大模型生成。
+- 生僻专名的响应明显更慢（实测单个概念可达数分钟），可能触发重试；仍不完整时会明确标注，不会静默通过。闭环的"结构"由算法保证，"语义"由大模型生成。
 - 核心库零依赖不变：必须显式 `from leapgraph.mind import ...` 才加载，`import leapgraph` 不触发任何大模型代码。
 
 ## 核心概念
@@ -307,7 +309,7 @@ leapgraph/
 │   ├── service.py           # 应用层：LeapGraph 门面
 │   ├── cli.py               # 适配层：命令行
 │   └── py.typed             # PEP 561 类型标记
-├── tests/                   # 213 项单元测试（含 mind 的 20 项 mock 测试）
+├── tests/                   # 223 项单元测试（含 mind 的 30 项 mock 测试）
 ├── benchmark/               # 可复现基准与规模压测
 ├── .github/workflows/       # CI：3 平台 × 5 版本 + 打包；Publish：tag 触发
 ├── docs/                    # 项目文档
@@ -328,7 +330,7 @@ python -m pytest -q --cov=leapgraph --cov-report=term-missing # 覆盖率
 python -m mypy src/leapgraph                                  # 类型检查
 ```
 
-当前：213 项测试全部通过（含 mind 扩展 20 项 mock 测试，不联网）；覆盖率 92%（门槛 85%）。测试覆盖权重学习、温度效应、种子复现、环去重、数据清洗、序列化往返、版本校验、端到端流程、命令行退出码、全角归一、扩散收敛与双后端一致性、相关查询路由、mind 算子的截断校验与缓存等。
+当前：223 项测试全部通过（含 mind 扩展 30 项 mock 测试，不联网）；覆盖率 92%（门槛 85%）。测试覆盖权重学习、温度效应、种子复现、环去重、数据清洗、序列化往返、版本校验、端到端流程、命令行退出码、全角归一、扩散收敛与双后端一致性、相关查询路由、mind 算子的 JSON 字段校验、残缺重试、并发编排与缓存等。
 
 ## 性能
 
@@ -365,7 +367,7 @@ python -m mypy src/leapgraph                                  # 类型检查
 | [实施计划方案](docs/03-实施计划方案.md) | 阶段划分、任务拆解、里程碑 |
 | [API 接口文档](docs/05-API接口文档.md) | 公共类与函数签名、参数、返回值、异常 |
 | [数据模型与数据字典](docs/06-数据模型与数据字典.md) | 数据结构字段、文件格式、约束 |
-| [变更日志](CHANGELOG.md) | 版本变更记录（含 0.7.0 的 mind 扩展说明） |
+| [变更日志](CHANGELOG.md) | 版本变更记录（含 0.7.1 的 mind 结构化输出说明） |
 
 ## 致谢
 

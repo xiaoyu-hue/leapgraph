@@ -3,14 +3,19 @@
 编排依据：用户手绘原话「网状思维、跳跃式思维、闭环思维、逻辑性」——
 因此编排不是线性流水线，而是「从种子出发沿网扩张、可跳层、可回到起点」的网络展开。
 
-三个机制：
+四个机制：
 1. 上下文传递：后续算子看到前面步骤的结果，接着同一个思路往下想。
 2. 网状跳跃：发散出的节点可作为新种子继续展开（受深度硬限约束）。
 3. 残缺可见：任何步骤输出不完整都在 MindMap.incomplete 中标注，不静默吞掉。
+4. 有限并发：闭环与主链并行、跳跃分支并行，压缩端到端耗时。
+
+并发只用于彼此独立的调用（闭环不依赖前序、分支之间互不依赖）；
+主链 essence → diverge → layer → converge → analogy 有严格依赖，保持串行。
 """
 from __future__ import annotations
 
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
 from . import operators
@@ -78,6 +83,12 @@ class MindMap:
         return "\n".join(out)
 
 
+def _items(m: MindMap, key: str) -> list[str]:
+    """取某一步结构化结果里的全部概念项。"""
+    r = m.results.get(key)
+    return operators.collect_items(r) if r else []
+
+
 def think(
     client: LLMClient,
     seed: str,
@@ -86,6 +97,7 @@ def think(
     expand_depth: int = 0,
     expand_ops: tuple[str, ...] = ("essence", "analogy"),
     max_branches: int = 3,
+    max_workers: int = 3,
     verbose: bool = False,
 ) -> MindMap:
     """对种子跑完整思维链，输出一张思维网络。
@@ -96,51 +108,62 @@ def think(
         expand_depth: 网状跳跃深度。0=只展开种子；1=对发散节点再展开一层。
         expand_ops: 跳跃展开时施加的算子。
         max_branches: 跳跃展开的最大分支数（防组合爆炸）。
+        max_workers: 并发上限。免费端点建议不超过 3，否则容易触发限流。
     """
     m = MindMap(seed=seed)
     prior: dict[str, str] = {}
 
-    def step(key: str, op, *args, ctx_keys: list[str] | None = None, **kwargs) -> OperatorResult:
-        ctx = operators._ctx_block(prior, ctx_keys or [])
-        t = time.perf_counter()
-        if op is operators.cycle:
-            r = op(*args, **kwargs)
-        else:
-            r = op(*args, ctx=ctx, **kwargs)
+    def record(key: str, r: OperatorResult, elapsed: float) -> None:
         m.results[key] = r
         prior[key] = r.content
         if verbose:
             flag = "" if r.complete else " [不完整]"
-            print(f"  [{key}] {time.perf_counter()-t:.1f}s{flag}", flush=True)
+            print(f"  [{key}] {elapsed:.1f}s{flag}", flush=True)
+
+    def step(key: str, op, *args, ctx_keys: list[str] | None = None, **kwargs) -> OperatorResult:
+        ctx = operators._ctx_block(prior, ctx_keys or [])
+        t = time.perf_counter()
+        r = op(*args, ctx=ctx, **kwargs)
+        record(key, r, time.perf_counter() - t)
         return r
 
     if verbose:
         print(f"开始思考「{seed}」…", flush=True)
 
-    # ① 本质定调 → ② 发散（带本质）→ ③ 分层（带本质+发散）
-    step("essence", operators.essence, client, seed)
-    step("diverge", operators.diverge, client, seed, ctx_keys=["essence"])
-    step("layer", operators.layer, client, seed, ctx_keys=["essence", "diverge"])
+    nodes = [n.strip() for n in include_cycle.replace("→", " ").split() if n.strip()] if include_cycle else []
 
-    # ④ 收敛：把发散+分层的散点收拢回中心
-    parts = operators.collect_items(m.text("diverge")) + operators.collect_items(m.text("layer"))
-    if parts:
-        step("converge", operators.converge, client, parts[:12], ctx_keys=["essence"])
+    # 闭环只依赖 nodes，与主链无依赖关系，放进线程池并行跑。
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        cyc_future = pool.submit(operators.cycle, client, nodes) if nodes else None
 
-    # ⑤ 闭环：结构由 find_cycles 保证，这里只补语义
-    if include_cycle:
-        nodes = [n.strip() for n in include_cycle.replace("→", " ").split() if n.strip()]
-        if nodes:
-            step("cycle", operators.cycle, client, nodes)
+        # ① 本质定调 → ② 发散（带本质）→ ③ 分层（带本质+发散）
+        step("essence", operators.essence, client, seed)
+        step("diverge", operators.diverge, client, seed, ctx_keys=["essence"])
+        step("layer", operators.layer, client, seed, ctx_keys=["essence", "diverge"])
+
+        # ④ 收敛：把发散+分层的散点收拢回中心
+        parts = _items(m, "diverge") + _items(m, "layer")
+        if parts:
+            step("converge", operators.converge, client, parts[:12], ctx_keys=["essence"])
+
+        if cyc_future is not None:
+            t = time.perf_counter()
+            r = cyc_future.result()
+            record("cycle", r, time.perf_counter() - t)
 
     # ⑥ 类比：带着全部前序思考做跨域迁移
     step("analogy", operators.analogy, client, seed,
          ctx_keys=["essence", "diverge", "layer", "converge"])
 
-    # ⑦ 网状跳跃：对发散出的节点再展开（硬限深度与分支数）
+    # ⑦ 网状跳跃：分支之间互不依赖，并行展开（硬限深度与分支数）
     if expand_depth > 0:
-        for node in operators.collect_items(m.text("diverge"))[:max_branches]:
-            m.branches.append(_expand_node(client, node, expand_depth, expand_ops, max_branches))
+        seeds = _items(m, "diverge")[:max_branches]
+        if seeds:
+            with ThreadPoolExecutor(max_workers=min(max_workers, len(seeds))) as pool:
+                m.branches = list(pool.map(
+                    lambda node: _expand_node(client, node, expand_depth, expand_ops, max_branches),
+                    seeds,
+                ))
 
     return m
 
@@ -169,6 +192,6 @@ def _expand_node(
     if depth > 1:
         div = operators.diverge(client, node)
         complete = complete and div.complete
-        for sub in operators.collect_items(div.content)[:2]:
+        for sub in operators.collect_items(div)[:2]:
             branch.children.append(_expand_node(client, sub, depth - 1, ops, max_branches))
     return branch

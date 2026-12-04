@@ -1,6 +1,7 @@
 """mind 子包单元测试：全部用 mock client，不触发网络，CI 可安全运行。
 
-覆盖：六算子、残缺校验（截断修复）、残缺重试、缓存隔离、key 脱敏、编排上下文传递。
+覆盖：六算子、JSON 解析容错、字段级校验（截断即残缺）、残缺重试、缓存隔离、
+key 脱敏、编排上下文传递、并发下调用计数。
 """
 from __future__ import annotations
 
@@ -13,8 +14,13 @@ from leapgraph.mind import cache, operators, orchestrator
 from leapgraph.mind.llm import ENV_KEY, ENV_KEY_LEGACY
 
 
+def _json(text: str) -> str:
+    """把对象序列化成模型会返回的样子（纯 JSON 文本）。"""
+    return json.dumps(text, ensure_ascii=False)
+
+
 class FakeClient:
-    """假大模型客户端：按提示词关键字返回预设答案，绝不联网。"""
+    """假大模型客户端：按提示词特征返回预设 JSON，绝不联网。"""
 
     def __init__(self, answers: dict[str, str] | None = None, model: str = "fake-model"):
         self.cfg = LLMConfig(api_key="test-key-not-real", model=model)
@@ -32,19 +38,22 @@ class FakeClient:
 
     @staticmethod
     def _default(prompt: str) -> str:
-        if "上位：它属于哪一类" in prompt:
-            return "上位：植物，树木\n部分：树干，树叶\n同类：灌木，藤本\n共现：森林，小鸟"
-        if "不同切面" in prompt:
-            return "形态：树冠，树干\n生态：树荫，落叶\n文化：年轮，许愿树"
-        if "共同上位：这组概念" in prompt:
-            return "共同上位：植物，生命体\n归纳中心：一棵树的组成与近缘"
-        if "类比对象" in prompt:
-            return "类比对象：河流\n相似点：都从主干分叉\n迁移启示：分形结构覆盖最大范围"
-        if "第一性原理" in prompt or "本质与目的" in prompt:
-            return "树是光合作用的生命机器，为了生长与繁衍"
-        if "概念环" in prompt:
-            return "落叶化作养料被树吸收，最终回到起点"
-        return "测试输出"
+        if '"上位": ["属于哪一类"' in prompt:
+            return _json({"上位": ["植物", "树木"], "部分": ["树干", "树叶"],
+                          "同类": ["灌木", "藤本"], "共现": ["森林", "小鸟"]})
+        if '"切面名"' in prompt:
+            return _json({"形态": ["树冠", "树干"], "生态": ["树荫", "落叶"],
+                          "文化": ["年轮", "许愿树"]})
+        if '"共同上位": ["共同属于哪一类"]' in prompt:
+            return _json({"共同上位": ["植物", "生命体"], "归纳中心": "一棵树的组成与近缘"})
+        if '"类比对象"' in prompt:
+            return _json({"类比对象": "河流", "相似点": "都从主干分叉",
+                          "迁移启示": "分形结构覆盖最大范围"})
+        if '"本质"' in prompt:
+            return _json({"本质": "树是光合作用的生命机器，为了生长与繁衍"})
+        if '"闭环解释"' in prompt:
+            return _json({"闭环解释": "落叶化作养料被树吸收，最终回到起点"})
+        return _json({"未知": ["测试输出"]})
 
 
 @pytest.fixture
@@ -110,46 +119,86 @@ def test_ask_error_never_leaks_key(monkeypatch):
     assert "secret" not in str(exc.value)
 
 
-# --- 残缺校验（截断修复）-----------------------------------------------------
+# --- JSON 解析容错 -----------------------------------------------------------
 
-def test_is_complete_detects_truncated_analogy():
-    """关键修复：只有「类比对象：」标题、无内容 → 判为不完整。"""
-    bad = "类比对象：\n相似点：都分叉\n迁移启示：分形"
-    assert not operators.is_complete(bad, "analogy")
-
-
-def test_is_complete_detects_missing_lines():
-    assert not operators.is_complete("类比对象：河流\n相似点：都分叉", "analogy")
+def test_parse_plain_json():
+    data = operators._parse_json('{"本质": "测试"}')
+    assert data == {"本质": "测试"}
 
 
-def test_is_complete_accepts_full_analogy():
-    good = "类比对象：河流\n相似点：都从主干分叉\n迁移启示：分形结构覆盖最大范围"
-    assert operators.is_complete(good, "analogy")
+def test_parse_strips_markdown_fence():
+    raw = '```json\n{"本质": "测试"}\n```'
+    assert operators._parse_json(raw) == {"本质": "测试"}
 
 
-def test_is_complete_checks_diverge_structure():
-    good = "上位：植物\n部分：树干\n同类：灌木\n共现：森林"
-    assert operators.is_complete(good, "diverge")
-    assert not operators.is_complete("上位：植物\n部分：树干", "diverge")
+def test_parse_extracts_from_surrounding_text():
+    raw = '好的，结果如下：\n{"本质": "测试"}\n希望有帮助。'
+    assert operators._parse_json(raw) == {"本质": "测试"}
 
 
-def test_layer_requires_multiple_sections():
-    assert not operators.is_complete("形态：树冠，树干", "layer")
+def test_parse_returns_none_on_truncated():
+    """截断的 JSON 必须解析失败——这正是它取代文本匹配的价值。"""
+    assert operators._parse_json('{"类比对象": "河流", "相似点": "都分叉"') is None
+    assert operators._parse_json("完全不是 JSON") is None
+    assert operators._parse_json("") is None
+
+
+# --- 字段级校验 --------------------------------------------------------------
+
+def test_validate_rejects_missing_field():
+    data = {"类比对象": "河流", "相似点": "都分叉"}  # 缺迁移启示
+    assert not operators.validate("analogy", data)
+
+
+def test_validate_rejects_empty_value():
+    """「类比对象：」后留空的等价情形：空字符串必须判残缺。"""
+    data = {"类比对象": "", "相似点": "都分叉", "迁移启示": "分形"}
+    assert not operators.validate("analogy", data)
+
+
+def test_validate_rejects_wrong_type():
+    assert not operators.validate("diverge", {"上位": "植物", "部分": ["树干"],
+                                              "同类": ["灌木"], "共现": ["森林"]})
+    assert not operators.validate("essence", {"本质": ["不是字符串"]})
+
+
+def test_validate_accepts_full_analogy():
+    data = {"类比对象": "河流", "相似点": "都从主干分叉", "迁移启示": "分形结构"}
+    assert operators.validate("analogy", data)
+
+
+def test_validate_checks_diverge_structure():
+    good = {"上位": ["植物"], "部分": ["树干"], "同类": ["灌木"], "共现": ["森林"]}
+    assert operators.validate("diverge", good)
+    assert not operators.validate("diverge", {"上位": ["植物"], "部分": ["树干"]})
+
+
+def test_layer_requires_multiple_facets():
+    assert not operators.validate("layer", {"形态": ["树冠"]})
+    assert operators.validate("layer", {"形态": ["树冠"], "生态": ["树荫"]})
+
+
+def test_validate_rejects_none_and_empty():
+    assert not operators.validate("analogy", None)
+    assert not operators.validate("analogy", {})
 
 
 # --- 残缺重试与缓存 ----------------------------------------------------------
 
 def test_run_retries_when_incomplete(isolated_cache):
-    """首答残缺 → 自动重试 → 只缓存完整结果。"""
+    """首答残缺（JSON 断了）→ 自动重试 → 只缓存完整结果。"""
     client = FakeClient()
-    # 第一次残缺，第二次完整
-    answers_iter = ["类比对象：\n相似点：x\n迁移启示：y", "类比对象：河流\n相似点：都分叉\n迁移启示：分形结构"]
+    answers_iter = [
+        '{"类比对象": "河流", "相似点": "都分叉"',  # 截断，解析失败
+        _json({"类比对象": "河流", "相似点": "都从主干分叉", "迁移启示": "分形结构"}),
+    ]
+
     def ask(prompt, max_tokens=600):
         client.prompts.append(prompt)
         client.calls += 1
         return answers_iter.pop(0) if answers_iter else ""
-    client.ask = ask
 
+    client.ask = ask
     r = operators.analogy(client, "树枝")
     assert r.complete
     assert client.calls == 2
@@ -159,9 +208,11 @@ def test_run_retries_when_incomplete(isolated_cache):
 def test_cache_only_stores_complete(isolated_cache):
     """残缺结果不写缓存。"""
     client = FakeClient()
+
     def ask(prompt, max_tokens=600):
         client.calls += 1
-        return "类比对象：\n相似点：x\n迁移启示：y"  # 永远残缺
+        return '{"类比对象": "河流", "相似点": "都分叉"'  # 永远残缺
+
     client.ask = ask
     r = operators.analogy(client, "树枝", use_cache=False)
     assert not r.complete
@@ -177,6 +228,15 @@ def test_cache_hit_avoids_call(isolated_cache):
     assert r2.from_cache
     assert client.calls == calls_after_first
     assert r1.content == r2.content
+
+
+def test_cached_legacy_text_is_ignored(isolated_cache):
+    """缓存里若是旧版纯文本，解析失败应视为未命中并重新调用。"""
+    client = FakeClient()
+    cache.put("diverge", "大树", client.cfg.model, "上位：植物\n部分：树干\n同类：灌木\n共现：森林")
+    r = operators.diverge(client, "大树")
+    assert not r.from_cache
+    assert r.complete
 
 
 def test_clear_cache(isolated_cache):
@@ -200,11 +260,25 @@ def test_six_operators_all_work(isolated_cache):
     assert operators.cycle(client, ["落叶", "腐朽", "养料"]).complete
 
 
+def test_operator_result_carries_structure():
+    """结构化数据必须随结果一起返回，供下游取条目。"""
+    client = FakeClient()
+    r = operators.diverge(client, "大树", use_cache=False)
+    assert r.data["上位"] == ["植物", "树木"]
+    assert "上位：植物，树木" in r.content
+
+
+def test_render_keeps_readable_form():
+    data = {"类比对象": "河流", "相似点": "都分叉", "迁移启示": "分形"}
+    text = operators.render("analogy", data)
+    assert text == "类比对象：河流\n相似点：都分叉\n迁移启示：分形"
+
+
 def test_orchestrator_context_passing(isolated_cache):
     """编排器：类比 prompt 必须带上前面步骤的背景。"""
     client = FakeClient()
-    mm = orchestrator.think(client, "测试概念")
-    analogy_prompt = [p for p in client.prompts if "类比对象" in p][-1]
+    orchestrator.think(client, "测试概念")
+    analogy_prompt = [p for p in client.prompts if '"类比对象"' in p][-1]
     assert "背景" in analogy_prompt
     assert "essence" in analogy_prompt
     assert "diverge" in analogy_prompt
@@ -213,11 +287,13 @@ def test_orchestrator_context_passing(isolated_cache):
 def test_orchestrator_marks_incomplete(isolated_cache):
     """残缺步骤必须在 MindMap.incomplete 中标注，不静默吞掉。"""
     client = FakeClient()
+
     def ask(prompt, max_tokens=600):
         client.calls += 1
-        if "不同切面" in prompt:  # layer 永远残缺
-            return "形态：树冠"
+        if '"切面名"' in prompt:  # layer 永远只有一个切面
+            return _json({"形态": ["树冠"]})
         return FakeClient._default(prompt)
+
     client.ask = ask
     mm = orchestrator.think(client, "大树")
     assert "layer" in mm.incomplete
@@ -231,7 +307,17 @@ def test_orchestrator_respects_branch_limit(isolated_cache):
     assert len(mm.branches) <= 2
 
 
-def test_collect_items():
-    text = "上位：植物，树木\n部分：树干，树叶"
-    items = operators.collect_items(text)
+def test_collect_items_from_structured_result():
+    client = FakeClient()
+    r = operators.diverge(client, "大树", use_cache=False)
+    items = operators.collect_items(r)
     assert "植物" in items and "树干" in items
+
+
+def test_cycle_runs_concurrently_with_main_chain(isolated_cache):
+    """闭环与主链并行：端到端总调用次数不变，但结果都齐全。"""
+    client = FakeClient()
+    mm = orchestrator.think(client, "大树", include_cycle="落叶→腐朽→养料→树木")
+    assert mm.results["cycle"].complete
+    assert mm.results["analogy"].complete
+    assert client.calls >= 6

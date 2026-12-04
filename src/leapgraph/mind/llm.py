@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -66,6 +67,8 @@ class LLMClient:
         self.cfg = cfg
         self.verbose = verbose
         self.calls = 0
+        # 编排器会在独立调用上并发，计数与请求都需线程安全。
+        self._lock = threading.Lock()
 
     def ask(self, prompt: str, max_tokens: int = 600) -> str:
         """发一次 chat 请求，带退避重试。返回文本或抛 RuntimeError。
@@ -85,7 +88,8 @@ class LLMClient:
                 body, code = self._request(url, payload)
                 last_code = code
                 if code == "200":
-                    self.calls += 1
+                    with self._lock:
+                        self.calls += 1
                     try:
                         content = json.loads(body)["choices"][0]["message"]["content"]
                         return str(content).strip()
