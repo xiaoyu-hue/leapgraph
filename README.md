@@ -4,7 +4,7 @@
 
 ![Python](https://img.shields.io/badge/Python-3.11%20to%203.15-blue)
 ![版本](https://img.shields.io/badge/version-0.10.0-green)
-![测试](https://img.shields.io/badge/tests-290%20passed-brightgreen)
+![测试](https://img.shields.io/badge/tests-291%20passed-brightgreen)
 ![依赖](https://img.shields.io/badge/core%20deps-none-brightgreen)
 ![CI](https://github.com/xiaoyu-hue/leapgraph/actions/workflows/ci.yml/badge.svg)
 ![代码许可](https://img.shields.io/badge/code-PolyForm%20NC%201.0.0-orange)
@@ -347,9 +347,9 @@ leapgraph/
 │   ├── service.py           # 应用层：LeapGraph 门面
 │   ├── cli.py               # 适配层：命令行
 │   └── py.typed             # PEP 561 类型标记
-├── tests/                   # 290 项单元测试（含 mind 的 47 项 mock 测试）
+├── tests/                   # 291 项单元测试（含 mind 的 47 项 mock 测试）
 ├── benchmark/               # 可复现基准与规模压测
-├── .github/workflows/       # CI：3 平台 × 5 版本 + 打包；Publish：Release 触发，PyPI Trusted Publishing
+├── .github/workflows/       # CI：3 平台 × 5 版本 + 打包
 ├── docs/                    # 项目文档
 ├── examples/                # 经验数据示例与端到端脚本
 ├── pyproject.toml           # 包元数据、依赖分层与构建配置
@@ -368,7 +368,7 @@ python -m pytest -q --cov=leapgraph --cov-report=term-missing # 覆盖率
 python -m mypy src/leapgraph                                  # 类型检查
 ```
 
-当前：290 项测试通过（安装可选依赖时）（含 mind 扩展 47 项 mock 测试，不联网）。测试覆盖权重学习、温度效应、种子复现、环去重、数据清洗、序列化往返、版本校验、端到端流程、命令行退出码、全角归一、扩散收敛与双后端一致性、相关查询的归一化与排序、mind 算子的 JSON 字段校验、残缺重试、并发编排与缓存等。
+当前：291 项测试通过（安装可选依赖时）（含 mind 扩展 47 项 mock 测试，不联网）。测试覆盖权重学习、温度效应、种子复现、环去重、数据清洗、序列化往返、版本校验、端到端流程、命令行退出码、全角归一、扩散收敛与双后端一致性、相关查询的归一化与排序、mind 算子的 JSON 字段校验、残缺重试、并发编排与缓存等。
 
 ## 性能
 
