@@ -7,7 +7,7 @@
 | 版本 | v1.0 |
 | 状态 | 评审稿 |
 | 生效日期 | 2026-12-01 |
-| 适用产品版本 | LeapGraph v0.1.0（设计基线）；v0.2.0 算法修订；v0.3.0 文本摄入；v0.4.0 扩散排序；v0.4.1 路由查询与字符归一；v0.5.0 双后端加速与版本放宽 |
+| 适用产品版本 | LeapGraph v0.10.0（历次修订见下） |
 
 ## 修订历史
 
@@ -18,6 +18,7 @@
 | v1.2 | 2026-12-02 | 架构负责人 | 对应 0.4.1：新增 RelatedParams、RelatedResult、`related` 方法与命令、`normalize_fullwidth` |
 | v1.3 | 2026-12-02 | 架构负责人 | 对应 0.5.0：`diffuse` / `related` 增加 backend 参数，DiffusionResult 增加 backend 字段，新增 2.10 后端选择 |
 | v1.4 | 2026-12-13 | 架构负责人 | 对应 0.9.0：`related` 取消按度数路由，改为扩散排名与一阶共现排名的 RRF 融合；`related` / `related_nodes` 增加 backend 参数；RelatedParams 只剩 damping/tol，RelatedResult 去掉 method；DiffusionParams 默认值改 0.96/1e-6 |
+| v1.5 | 2026-12-13 | 架构负责人 | 对应 0.10.0：`walk` 默认反回头并惩罚近期重复；WalkParams 增加 avoid_backtrack/repeat_penalty；命令行增加 --allow-backtrack/--repeat-penalty |
 
 ## 1. 接口概览
 
@@ -26,7 +27,7 @@ LeapGraph 提供两类接口：
 - **Python API**：面向开发者集成，主入口为 `LeapGraph` 类与若干函数。
 - **命令行接口**：面向教学与快速验证，命令为 `leapgraph`。
 
-所有公共接口均有类型标注与文档字符串。Python 3.15 最低版本要求。
+所有公共接口均有类型标注与文档字符串。Python 3.11 及以上。
 
 ## 2. 数据类型
 
@@ -65,11 +66,15 @@ class WalkParams:
     temperature: float = 1.0
     steps: int = 5
     seed: int | None = None
+    avoid_backtrack: bool = True
+    repeat_penalty: float = 2.0
 ```
 
 - `temperature`：温度 T，必须 > 0。
 - `steps`：步数，必须为正整数。
 - `seed`：随机种子，`None` 表示使用系统随机源。
+- `avoid_backtrack`：是否避免立即回到上一个节点，默认开启；上一个节点是唯一邻居时仍会回头。
+- `repeat_penalty`：近期已访问节点的软惩罚强度，必须为非负数，默认 2.0；设为 0 关闭。惩罚随访问时间衰减，仍允许形成闭环。
 
 ### 2.4 WalkResult
 
@@ -282,7 +287,7 @@ def diffuse(
 从种子出发做个性化 PageRank，返回全图相关度排序。
 
 - 参数 `seeds`：单个种子，或种子列表；多种子时质量均分。
-- 参数 `params`：扩散参数，省略时用默认值（阻尼 0.85）。
+- 参数 `params`：扩散参数，省略时用默认值（阻尼 0.96、收敛阈值 1e-6）。
 - 返回：`DiffusionResult`，含分数、排序、迭代轮数与收敛标记。
 - 异常：种子为空、种子不在图中、阻尼越界或迭代参数非法时抛 `DiffusionParameterError`。
 
@@ -465,7 +470,7 @@ leapgraph learn -i episodes.json -o graph.json [--no-smoothing]
 ### 4.3 walk
 
 ```bash
-leapgraph walk -g graph.json -s 天空 -n 5 -t 0.5 --seed 42
+leapgraph walk -g graph.json -s 天空 -n 5 -t 0.5 --seed 42 --repeat-penalty 2.0
 ```
 
 | 参数 | 说明 | 默认值 |

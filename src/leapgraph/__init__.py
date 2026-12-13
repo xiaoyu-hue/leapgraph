@@ -39,7 +39,7 @@ from leapgraph.io.ingest import (
 )
 from leapgraph.io.serialize import VersionMismatchError
 
-__version__ = "0.9.0"
+__version__ = "0.10.0"
 
 __all__ = [
     "DiffusionParams",

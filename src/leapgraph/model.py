@@ -69,11 +69,18 @@ class WalkParams:
         temperature: 采样温度，必须为正数。越小越确定，越大越随机。
         steps: 步数，必须为正整数。
         seed: 随机种子，固定后结果可复现；None 表示不固定。
+        avoid_backtrack: 是否避免立即回到上一个节点。默认开启；若上一个节点
+            是唯一邻居，仍会回头，不会因此提前停止。
+        repeat_penalty: 对近期已访问节点的软惩罚强度，必须为非负数。默认 2.0；
+            设为 0 可关闭。惩罚随访问时间衰减，因此仍允许形成闭环，只是降低
+            在小范围内反复打转的概率。
     """
 
     temperature: float = 1.0
     steps: int = 5
     seed: int | None = None
+    avoid_backtrack: bool = True
+    repeat_penalty: float = 2.0
 
 
 @dataclass(slots=True)

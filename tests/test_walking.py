@@ -2,7 +2,12 @@
 
 import pytest
 
-from leapgraph.core.walking import InvalidParameterError, random_walk, sample_next
+from leapgraph.core.walking import (
+    InvalidParameterError,
+    _softmax_probabilities,
+    random_walk,
+    sample_next,
+)
 from leapgraph.model import Graph, WalkParams
 import random
 
@@ -81,6 +86,85 @@ class TestWalkResult:
         assert result.steps == ()
 
 
+class TestRepeatAvoidance:
+    def test_default_avoids_immediate_backtrack_when_alternative_exists(self):
+        g = Graph()
+        g.add_edge("A", "B", 10.0, 10)
+        g.add_edge("B", "C", 0.1, 1)
+
+        result = random_walk(
+            g, "A", WalkParams(temperature=0.01, steps=2, seed=42)
+        )
+
+        assert result.path == ("A", "B", "C")
+        assert result.steps[1].candidates["A"] == 0.0
+        assert result.steps[1].candidates["C"] == 1.0
+
+    def test_backtrack_still_allowed_when_previous_is_only_neighbor(self):
+        g = Graph()
+        g.add_edge("A", "B", 1.0, 1)
+
+        result = random_walk(g, "A", WalkParams(steps=3, seed=42))
+
+        assert result.path == ("A", "B", "A", "B")
+
+    def test_allow_backtrack_restores_strongest_return(self):
+        g = Graph()
+        g.add_edge("A", "B", 10.0, 10)
+        g.add_edge("B", "C", 0.1, 1)
+
+        result = random_walk(
+            g,
+            "A",
+            WalkParams(
+                temperature=0.01,
+                steps=2,
+                seed=42,
+                avoid_backtrack=False,
+                repeat_penalty=0.0,
+            ),
+        )
+
+        assert result.path == ("A", "B", "A")
+
+    def test_repeat_penalty_lowers_recent_node_probability(self):
+        neighbors = {"A": 1.0, "B": 1.0, "D": 1.0}
+        history = ("A", "B", "C")
+
+        without_penalty = _softmax_probabilities(
+            neighbors,
+            1.0,
+            history=history,
+            avoid_backtrack=False,
+            repeat_penalty=0.0,
+        )
+        with_penalty = _softmax_probabilities(
+            neighbors,
+            1.0,
+            history=history,
+            avoid_backtrack=False,
+            repeat_penalty=2.0,
+        )
+
+        assert with_penalty["A"] < without_penalty["A"]
+        assert with_penalty["D"] > without_penalty["D"]
+
+    def test_sample_next_uses_history_for_backtrack_and_penalty(self):
+        g = Graph()
+        g.add_edge("A", "B", 10.0, 10)
+        g.add_edge("B", "C", 0.1, 1)
+
+        chosen = sample_next(
+            g,
+            "B",
+            0.01,
+            random.Random(42),
+            history=("A", "B"),
+        )
+
+        assert chosen == "C"
+
+
 class TestValidation:
     def test_unknown_start_raises(self):
         g = make_graph()
@@ -101,3 +185,13 @@ class TestValidation:
         g = make_graph()
         with pytest.raises(InvalidParameterError):
             sample_next(g, "月色", -1.0, random.Random(1))
+
+    def test_negative_repeat_penalty_raises(self):
+        g = make_graph()
+        with pytest.raises(InvalidParameterError):
+            random_walk(g, "月色", WalkParams(repeat_penalty=-0.1, seed=1))
+
+    def test_nonfinite_temperature_raises(self):
+        g = make_graph()
+        with pytest.raises(InvalidParameterError):
+            random_walk(g, "月色", WalkParams(temperature=float("inf"), seed=1))
