@@ -33,6 +33,7 @@ from leapgraph import (
 )
 from leapgraph.core.walking import InvalidParameterError
 from leapgraph.io.ingest import ingest_file_records, load_stopwords
+from leapgraph.profiles import resolve_material_profile
 
 
 def _non_negative_int(raw: str) -> int:
@@ -74,22 +75,46 @@ def build_parser() -> argparse.ArgumentParser:
     p_learn.add_argument("-o", "--output", required=True, help="输出图 JSON 文件")
     p_learn.add_argument("--no-smoothing", action="store_true", help="关闭加一平滑")
     p_learn.add_argument(
-        "--min-cooccurrence", type=int, default=2,
-        help="共现次数下限，低于此值的概念对不建边，默认 2",
+        "--profile", choices=["default", "small"], default=None,
+        help="材料规模配置；small 保留单次共现并做边稀疏化",
+    )
+    p_learn.add_argument(
+        "--min-cooccurrence", type=int, default=None,
+        help="共现次数下限，低于此值的概念对不建边；未指定时由 profile 决定",
+    )
+    p_learn.add_argument(
+        "--max-neighbors", type=int, default=None,
+        help="每节点最多保留的边数；未指定时由 profile 决定",
     )
 
     p_ingest = sub.add_parser("ingest", help="从纯文本提取概念片段")
     p_ingest.add_argument("-i", "--input", required=True, help="输入文本文件（UTF-8）")
     p_ingest.add_argument("-o", "--output", required=True, help="输出经验数据 JSON")
     p_ingest.add_argument(
-        "--unit", choices=["sentence", "paragraph"], default="sentence",
-        help="片段切分单位，默认按句子",
+        "--profile", choices=["default", "small"], default=None,
+        help="材料规模配置；small 使用段落切分且单片段最多 12 个概念",
+    )
+    p_ingest.add_argument(
+        "--unit", choices=["sentence", "paragraph"], default=None,
+        help="片段切分单位；未指定时由 profile 决定，默认按句子",
+    )
+    p_ingest.add_argument(
+        "--protected-term", action="append", default=[],
+        help="必须作为完整概念保留的短语，可重复指定",
+    )
+    p_ingest.add_argument(
+        "--source-kind",
+        help="来源分层，如 notes/chat/list/product/research",
+    )
+    p_ingest.add_argument(
+        "--alias", action="append", default=[], metavar="别名=规范名",
+        help="概念别名归一，可重复，如 滑鼠=鼠标",
     )
     p_ingest.add_argument("--no-pos", action="store_true", help="不按词性过滤，只靠停用词")
     p_ingest.add_argument("--min-length", type=int, default=1, help="词长下限，默认 1")
     p_ingest.add_argument(
-        "--max-terms", type=int, default=0,
-        help="单片段最大词数，0 不限；长文建议 20",
+        "--max-terms", type=int, default=None,
+        help="单片段最大词数，0 不限；未指定时由 profile 决定",
     )
     p_ingest.add_argument(
         "--keep-appendix", action="store_true",
@@ -178,11 +203,34 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("demo", help="用内置数据跑通全流程")
 
+    p_explore = sub.add_parser("explore", help="生成单文件离线思维探索器 HTML")
+    p_explore.add_argument("-g", "--graph", required=True, help="个人图 JSON 文件")
+    p_explore.add_argument("-o", "--out", required=True, help="输出 HTML 文件")
+    p_explore.add_argument("--title", default="LeapGraph 思维探索器", help="探索器标题")
+    p_explore.add_argument("--max-nodes", type=int, help="只保留核心概念数量，适合手机轻量版")
+
+    p_feedback = sub.add_parser(
+        "feedback-import", help="把探索器反馈 JSON 导入个人图并更新确认状态"
+    )
+    p_feedback.add_argument("-g", "--graph", required=True, help="个人图 JSON 文件")
+    p_feedback.add_argument("-i", "--input", required=True, help="探索器导出的反馈 JSON")
+    p_feedback.add_argument("-o", "--out", help="输出图 JSON；默认覆盖原图")
+    p_feedback.add_argument("--explorer", help="导入后重新生成的探索器 HTML")
+    p_feedback.add_argument("--max-nodes", type=int, help="探索器轻量版核心概念数量")
+
     p_mind = sub.add_parser(
         "mind",
         help="用大模型跑六个思维算子，展开成一张思维网络（需密钥，耗时数十秒到数分钟）",
     )
     p_mind.add_argument("seed", help="种子概念，例如 大树")
+    p_mind.add_argument(
+        "-g", "--graph",
+        help="个人图 JSON；给定时六算子读取概念关系、证据、角色与作者反馈",
+    )
+    p_mind.add_argument(
+        "--apply-candidates", action="store_true",
+        help="把六算子提出的关系作为候选写回个人图，等待作者确认；需配合 --graph",
+    )
     p_mind.add_argument(
         "--cycle", metavar="节点串",
         help='⑤闭环用的节点串，如 "养料→树木→落叶→腐朽"；不给则跳过该步',
@@ -209,9 +257,21 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def cmd_learn(args: argparse.Namespace) -> int:
+    profile = resolve_material_profile(args.profile)
+    base = profile.learning_params if profile else LearningParams()
     lg = LeapGraph.from_file(args.input, LearningParams(
         smoothing=not args.no_smoothing,
-        min_cooccurrence=args.min_cooccurrence,
+        min_weight=base.min_weight,
+        min_cooccurrence=(
+            args.min_cooccurrence
+            if args.min_cooccurrence is not None
+            else base.min_cooccurrence
+        ),
+        max_neighbors_per_node=(
+            args.max_neighbors
+            if args.max_neighbors is not None
+            else base.max_neighbors_per_node
+        ),
     ))
     lg.save(args.output)
     print(f"学习完成：{len(lg.graph.nodes)} 个节点，{len(lg.graph.edges)} 条边 → {args.output}")
@@ -223,18 +283,28 @@ def cmd_ingest(args: argparse.Namespace) -> int:
     if args.stopwords:
         stopwords = stopwords | load_stopwords(args.stopwords)
 
+    profile = resolve_material_profile(
+        args.profile, protected_terms=args.protected_term
+    )
+    base = profile.ingest_params if profile else IngestParams()
     params = IngestParams(
-        unit=args.unit,
+        unit=args.unit or base.unit,
         min_length=args.min_length,
         use_pos=not args.no_pos,
-        max_terms=args.max_terms,
+        max_terms=args.max_terms if args.max_terms is not None else base.max_terms,
         stopwords=stopwords,
         userdict=args.userdict,
         strip_appendix=not args.keep_appendix,
         normalize_script=args.script,
         hmm=not args.no_hmm,
+        protected_terms=base.protected_terms,
+        aliases={
+            item.split("=", 1)[0].strip(): item.split("=", 1)[1].strip()
+            for item in args.alias
+            if "=" in item
+        },
     )
-    records = ingest_file_records(args.input, params)
+    records = ingest_file_records(args.input, params, source_kind=args.source_kind)
     episodes = [list(record.concepts) for record in records]
     if not episodes:
         print(
@@ -251,12 +321,18 @@ def cmd_ingest(args: argparse.Namespace) -> int:
                 "text": record.text,
                 "source": record.source,
                 "offset": record.offset,
+                "source_kind": record.source_kind,
             }
             for record in records
         ],
         "meta": {
             "source": str(args.input),
-            "unit": args.unit,
+            "profile": args.profile or "default",
+            "unit": params.unit,
+            "max_terms": params.max_terms,
+            "protected_terms": sorted(params.protected_terms),
+            "aliases": dict(params.aliases),
+            "source_kind": args.source_kind,
             "use_pos": not args.no_pos,
             "normalize_script": args.script,
             "hmm": not args.no_hmm,
@@ -448,7 +524,13 @@ def _render_mind_md(mm, meta: dict[str, str]) -> str:
 def cmd_mind(args: argparse.Namespace) -> int:
     # 延迟导入：只有本子命令才加载思维方法子包，其余命令不受影响。
     try:
-        from leapgraph.mind import LLMClient, LLMConfig, think
+        from leapgraph.mind import (
+            LLMClient,
+            LLMConfig,
+            apply_candidate_relations,
+            think,
+            think_grounded,
+        )
     except ImportError as exc:
         print(f"错误：无法加载思维方法子包（{exc}）", file=sys.stderr)
         return 5
@@ -465,6 +547,9 @@ def cmd_mind(args: argparse.Namespace) -> int:
     if args.workers < 1:
         print("参数错误：--workers 至少为 1", file=sys.stderr)
         return 2
+    if args.apply_candidates and not args.graph:
+        print("参数错误：--apply-candidates 需要配合 --graph", file=sys.stderr)
+        return 2
 
     quiet = args.quiet
     if not quiet:
@@ -472,16 +557,29 @@ def cmd_mind(args: argparse.Namespace) -> int:
 
     client = LLMClient(cfg, verbose=not quiet)
     started = time.perf_counter()
+    personal_graph = LeapGraph.load(args.graph) if args.graph else None
     try:
-        mm = think(
-            client,
-            args.seed,
-            include_cycle=args.cycle,
-            expand_depth=args.depth,
-            max_branches=args.branches,
-            max_workers=args.workers,
-            verbose=not quiet,
-        )
+        if personal_graph is not None:
+            mm = think_grounded(
+                client,
+                personal_graph,
+                args.seed,
+                include_cycle=args.cycle,
+                expand_depth=args.depth,
+                max_branches=args.branches,
+                max_workers=args.workers,
+                verbose=not quiet,
+            )
+        else:
+            mm = think(
+                client,
+                args.seed,
+                include_cycle=args.cycle,
+                expand_depth=args.depth,
+                max_branches=args.branches,
+                max_workers=args.workers,
+                verbose=not quiet,
+            )
     except KeyboardInterrupt:
         print("\n已中断，未写出任何文件。", file=sys.stderr)
         return 1
@@ -492,6 +590,14 @@ def cmd_mind(args: argparse.Namespace) -> int:
     elapsed = time.perf_counter() - started
 
     print(mm.render())
+
+    if personal_graph is not None and args.apply_candidates:
+        applied = apply_candidate_relations(personal_graph, mm)
+        personal_graph.save(args.graph)
+        print(
+            f"已写入 {len(applied)} 条候选关系，等待作者确认 → {args.graph}",
+            file=sys.stderr,
+        )
 
     if not quiet:
         tail = f"完成：{elapsed:.1f}s，{client.calls} 次模型调用"
@@ -535,6 +641,38 @@ def cmd_mind(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_explore(args: argparse.Namespace) -> int:
+    from leapgraph.explorer import write_explorer
+
+    lg = LeapGraph.load(args.graph)
+    output = write_explorer(lg, args.out, title=args.title, max_nodes=args.max_nodes)
+    print(f"思维探索器已生成：{len(lg.graph.nodes)} 个概念，{len(lg.graph.edges)} 条边 → {output}")
+    return 0
+
+
+def cmd_feedback_import(args: argparse.Namespace) -> int:
+    lg = LeapGraph.load(args.graph)
+    result = lg.import_feedback_file(args.input)
+    output = args.out or args.graph
+    lg.save(output)
+    print(
+        f"反馈导入完成：新增 {result.imported} 条，跳过重复 {result.skipped_duplicates} 条，"
+        f"新建概念标注 {result.created_concepts} 个，候选关系 {result.created_relations} 条 → {output}"
+    )
+    if args.explorer:
+        from leapgraph.explorer import write_explorer
+
+        explorer = write_explorer(
+            lg,
+            args.explorer,
+            max_nodes=args.max_nodes,
+            max_neighbors=20 if args.max_nodes else 50,
+            max_evidence_per_node=5 if args.max_nodes else 12,
+        )
+        print(f"思维探索器已重新生成 → {explorer}")
+    return 0
+
+
 HANDLERS = {
     "learn": cmd_learn,
     "walk": cmd_walk,
@@ -546,6 +684,8 @@ HANDLERS = {
     "demo": cmd_demo,
     "ingest": cmd_ingest,
     "mind": cmd_mind,
+    "explore": cmd_explore,
+    "feedback-import": cmd_feedback_import,
 }
 
 

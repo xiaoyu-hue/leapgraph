@@ -136,6 +136,7 @@ def think(
     max_branches: int = 3,
     max_workers: int = 3,
     verbose: bool = False,
+    context: str = "",
 ) -> MindMap:
     """对种子跑完整思维链，输出一张思维网络。
 
@@ -146,6 +147,8 @@ def think(
         expand_ops: 跳跃展开时施加的算子。
         max_branches: 跳跃展开的最大分支数（防组合爆炸）。
         max_workers: 并发上限。免费端点建议不超过 3，否则容易触发限流。
+        context: 个人图与证据上下文。非空时注入每个主链算子，并禁用
+            通用缓存，避免不同作者材料命中同一概念的旧结果。
     """
     m = MindMap(seed=seed)
     prior: dict[str, str] = {}
@@ -158,7 +161,9 @@ def think(
             print(f"  [{key}] {elapsed:.1f}s{flag}", file=sys.stderr, flush=True)
 
     def step(key: str, op, *args, ctx_keys: list[str] | None = None, **kwargs) -> OperatorResult:
-        ctx = operators._ctx_block(prior, ctx_keys or [])
+        ctx = context + operators._ctx_block(prior, ctx_keys or [])
+        if context:
+            kwargs.setdefault("use_cache", False)
         t = time.perf_counter()
         r = op(*args, ctx=ctx, **kwargs)
         record(key, r, time.perf_counter() - t)

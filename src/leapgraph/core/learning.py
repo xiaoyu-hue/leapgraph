@@ -64,6 +64,14 @@ def learn_weights(
                     a, b = b, a
                 cooc_count[(a, b)] += 1
 
+    if params.min_cooccurrence < 1:
+        raise ValueError("min_cooccurrence 至少为 1")
+    if (
+        params.max_neighbors_per_node is not None
+        and params.max_neighbors_per_node < 1
+    ):
+        raise ValueError("max_neighbors_per_node 至少为 1，或设为 None 不限制")
+
     graph = Graph()
     if n_episodes == 0:
         return graph
@@ -74,6 +82,7 @@ def learn_weights(
     # 边缘概率：按片段数归一（与联合概率同一空间）
     p_a = {c: (cnt + smooth) / denom for c, cnt in concept_count.items()}
 
+    candidates: list[tuple[str, str, float, int]] = []
     for (a, b), cooc in cooc_count.items():
         if cooc < params.min_cooccurrence:
             continue
@@ -90,6 +99,29 @@ def learn_weights(
         weight = min(1.0, weight)
         if not math.isfinite(weight) or weight <= params.min_weight:
             continue
+        candidates.append((a, b, weight, cooc))
+
+    if params.max_neighbors_per_node is not None:
+        by_node: dict[str, list[tuple[str, str, float, int]]] = {}
+        for candidate in candidates:
+            a, b, _weight, _cooc = candidate
+            by_node.setdefault(a, []).append(candidate)
+            by_node.setdefault(b, []).append(candidate)
+        keep: set[tuple[str, str]] = set()
+        for node, node_candidates in by_node.items():
+            ranked = sorted(
+                node_candidates,
+                key=lambda item: (
+                    -item[2],
+                    -item[3],
+                    item[1] if item[0] == node else item[0],
+                ),
+            )
+            for a, b, _weight, _cooc in ranked[: params.max_neighbors_per_node]:
+                keep.add((a, b))
+        candidates = [item for item in candidates if (item[0], item[1]) in keep]
+
+    for a, b, weight, cooc in sorted(candidates):
         graph.add_edge(a, b, weight, cooc)
 
     return graph

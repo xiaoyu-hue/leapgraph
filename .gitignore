@@ -25,3 +25,7 @@ docs/09-方法算子化架构设计.md
 # SWOW 数据许可禁止再分发，只允许本地评测
 benchmark/data/
 SWOW-ZH23.zip
+
+# 探索器、自动标注与探索生成的 HTML 一律不入库
+*.html
+*.htm

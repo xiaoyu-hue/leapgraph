@@ -54,11 +54,15 @@ class LearningParams:
         min_weight: 权重下限，低于此值的边在生成图时丢弃。
         min_cooccurrence: 共现次数下限，低于此次数的概念对不建边。
             默认 2，用于过滤只同框一次的偶然搭配（v0.2 新增）。
+        max_neighbors_per_node: 每节点最多保留的边数；None 表示不限制。
+            小材料模式用它抑制单次共现造成的边爆炸。保留规则为对称并集：
+            一条边只要进入任一端点的前 K 名就保留，避免单向截断破坏无向语义。
     """
 
     smoothing: bool = True
     min_weight: float = 0.0
     min_cooccurrence: int = 2
+    max_neighbors_per_node: int | None = None
 
 
 @dataclass(slots=True)
@@ -208,7 +212,8 @@ class EpisodeRecord:
     """一个可溯源的经验片段。
 
     concepts 是学习与证据索引使用的概念序列；text/source/offset 保留原文
-    出处。offset 是该片段在来源文本中的字符偏移，未知时为 None。
+    出处。source_kind 是来源分层，如 notes/chat/list/product/research；
+    offset 是该片段在来源文本中的字符偏移，未知时为 None。
     """
 
     id: int
@@ -216,6 +221,7 @@ class EpisodeRecord:
     text: str | None = None
     source: str | None = None
     offset: int | None = None
+    source_kind: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
