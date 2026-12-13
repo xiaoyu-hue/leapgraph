@@ -124,17 +124,17 @@ def build_parser() -> argparse.ArgumentParser:
         "--include-seeds", action="store_true", help="结果中包含种子本身（默认剔除）"
     )
 
-    p_related = sub.add_parser("related", help="查询与某概念最相关的概念（自动选策略）")
+    p_related = sub.add_parser("related", help="查询与某概念最相关的概念")
     p_related.add_argument("-g", "--graph", required=True, help="图 JSON 文件")
     p_related.add_argument("-s", "--seed", required=True, help="种子概念")
     p_related.add_argument("-k", "--top", type=_non_negative_int, default=10, help="输出前 k 名，默认 10，不可为负")
     p_related.add_argument(
-        "--degree-threshold", type=int, default=4,
-        help="度数达到该值时用一阶排序，低于则用扩散补全，默认 4",
+        "--damping", type=float, default=0.96,
+        help="阻尼系数，越大扩散越远，须在 0 与 1 之间，默认 0.96",
     )
     p_related.add_argument(
-        "--hub-penalty", type=float, default=0.5,
-        help="扩散时按度数惩罚枢纽词，越大惩罚越强，默认 0.5",
+        "--tol", type=float, default=1e-6,
+        help="收敛阈值，须为正数，默认 1e-6",
     )
 
     sub.add_parser("demo", help="用内置数据跑通全流程")
@@ -277,15 +277,11 @@ def cmd_demo(args: argparse.Namespace) -> int:
 
 def cmd_related(args: argparse.Namespace) -> int:
     lg = LeapGraph.load(args.graph)
-    result = lg.related(args.seed, RelatedParams(
-        degree_threshold=args.degree_threshold,
-        hub_penalty=args.hub_penalty,
-    ))
+    result = lg.related(args.seed, RelatedParams(damping=args.damping, tol=args.tol))
     for rank, (node, score) in enumerate(result.top(args.top), 1):
         print(f"{rank:>3}. {node:<12} {score:.6f}")
-    strategy = "一阶邻居" if result.method == "neighbors" else "扩散补全"
     print(
-        f"\n种子：{result.seed}；度数 {result.seed_degree}，走{strategy}；"
+        f"\n种子：{result.seed}；度数 {result.seed_degree}；"
         f"候选 {len(result.ranking)} 个",
         file=sys.stderr,
     )

@@ -1,8 +1,7 @@
-"""relevance.py 单元测试：路由分支、排序语义、确定性、参数校验。
+"""relevance.py 单元测试：排序语义、归一化、确定性、参数校验。
 
-路由规则来自离线评测：
-    度 ≥ 阈值 → 一阶 NPMI 排序（method="neighbors"）
-    度 <  阈值 → PPR 扩散，分数除以 度数^hub_penalty（method="diffusion"）
+v0.9.0 起 related_nodes 只有一条路径：从种子跑 PPR，归一化、剔种子、排序。
+原本的「按度数路由」测试组随之删除——那套规则已被 705 题评测推翻。
 """
 
 import pytest
@@ -12,7 +11,7 @@ from leapgraph.model import Graph, RelatedParams
 
 
 def dense_graph() -> Graph:
-    """月色连三个邻居，度数 3：低于默认阈值 4，应走扩散。"""
+    """月色连三个邻居：思念最强，中秋、烧烤较弱。"""
     g = Graph()
     g.add_edge("月色", "思念", 5.0, 10)
     g.add_edge("月色", "中秋", 1.0, 2)
@@ -21,52 +20,60 @@ def dense_graph() -> Graph:
 
 
 def hub_graph() -> Graph:
-    """月色有四个邻居，度数 4：达到默认阈值，应走一阶。"""
+    """月色连四个邻居，度数 4。"""
     g = Graph()
     for i, (node, w) in enumerate([("思念", 5.0), ("中秋", 3.0), ("烧烤", 1.0), ("月饼", 2.0)]):
         g.add_edge("月色", node, w, i + 1)
     return g
 
 
-class TestRouting:
-    def test_high_degree_uses_neighbors(self):
-        result = related_nodes(hub_graph(), "月色")
-        assert result.method == "neighbors"
-        assert result.seed_degree == 4
+def path_graph() -> Graph:
+    """一条链 甲—乙—丙—丁，丙是种子：甲要靠两跳才够得着。"""
+    g = Graph()
+    g.add_edge("甲", "乙", 1.0, 1)
+    g.add_edge("乙", "丙", 1.0, 1)
+    g.add_edge("丙", "丁", 1.0, 1)
+    return g
 
-    def test_low_degree_uses_diffusion(self):
-        result = related_nodes(dense_graph(), "月色")
-        assert result.method == "diffusion"
-        assert result.seed_degree == 3
 
-    def test_threshold_is_configurable(self):
-        # 阈值降到 3，度数 3 的种子改走一阶
-        result = related_nodes(dense_graph(), "月色", RelatedParams(degree_threshold=3))
-        assert result.method == "neighbors"
+class TestSinglePath:
+    def test_seed_degree_reported(self):
+        assert related_nodes(hub_graph(), "月色").seed_degree == 4
+        assert related_nodes(dense_graph(), "月色").seed_degree == 3
 
-    def test_threshold_zero_always_neighbors(self):
-        result = related_nodes(dense_graph(), "月色", RelatedParams(degree_threshold=0))
-        assert result.method == "neighbors"
+    def test_island_seed_still_works(self):
+        """度数 1 的种子也要给出结果，不再有单独的分支去处理它。"""
+        g = Graph()
+        g.add_edge("独苗", "月色", 1.0, 1)
+        result = related_nodes(g, "独苗")
+        assert result.seed_degree == 1
+        assert result.ranking[0] == "月色"
+
+    def test_reaches_beyond_one_hop(self):
+        """链式图上两跳外的节点必须出现在结果里——这是一阶排序做不到的。"""
+        result = related_nodes(path_graph(), "丙")
+        assert "甲" in result.ranking
+        assert result.ranking.index("乙") < result.ranking.index("甲")
 
 
 class TestRanking:
-    def test_neighbors_sorted_by_weight_desc(self):
+    def test_scores_sorted_desc(self):
         result = related_nodes(hub_graph(), "月色")
-        weights = [result.scores[n] for n in result.ranking]
-        assert weights == sorted(weights, reverse=True)
+        values = [result.scores[n] for n in result.ranking]
+        assert values == sorted(values, reverse=True)
+
+    def test_stronger_neighbor_ranks_higher(self):
+        result = related_nodes(hub_graph(), "月色")
         assert result.ranking[0] == "思念"
 
     def test_ties_broken_by_name(self):
         g = Graph()
-        for node in ("丙", "甲", "乙"):
+        for node in ("丙", "甲", "乙", "丁", "戊"):
             g.add_edge("种子", node, 1.0, 1)
-        g.add_edge("种子", "丁", 1.0, 1)
-        g.add_edge("种子", "戊", 1.0, 1)  # 度数 5，走一阶
         result = related_nodes(g, "种子")
-        # 同权重时按名称升序，中文按码位比较
         assert list(result.ranking) == sorted(["丙", "甲", "乙", "丁", "戊"])
 
-    def test_diffusion_excludes_seed(self):
+    def test_seed_excluded(self):
         result = related_nodes(dense_graph(), "月色")
         assert "月色" not in result.scores
         assert "月色" not in result.ranking
@@ -83,23 +90,35 @@ class TestRanking:
         assert a.scores == b.scores
 
 
+class TestNormalization:
+    def test_top_score_is_one(self):
+        """第一名归一化为 1，调用方不必关心 PPR 的绝对量级。"""
+        result = related_nodes(hub_graph(), "月色")
+        assert result.top(1)[0][1] == pytest.approx(1.0)
+
+    def test_scores_within_unit_interval(self):
+        result = related_nodes(dense_graph(), "月色")
+        assert all(0.0 <= v <= 1.0 for v in result.scores.values())
+
+
 class TestValidation:
     def test_unknown_seed_raises(self):
         with pytest.raises(RelatedParameterError, match="不在图中"):
             related_nodes(dense_graph(), "不存在")
 
-    def test_negative_threshold_raises(self):
-        with pytest.raises(RelatedParameterError, match="degree_threshold"):
-            related_nodes(dense_graph(), "月色", RelatedParams(degree_threshold=-1))
-
-    def test_negative_penalty_raises(self):
-        with pytest.raises(RelatedParameterError, match="hub_penalty"):
-            related_nodes(dense_graph(), "月色", RelatedParams(hub_penalty=-0.1))
-
     @pytest.mark.parametrize("damping", [0.0, 1.0, -0.5, 1.5])
     def test_damping_out_of_range_raises(self, damping):
         with pytest.raises(RelatedParameterError, match="damping"):
             related_nodes(dense_graph(), "月色", RelatedParams(damping=damping))
+
+    @pytest.mark.parametrize("tol", [0.0, -1e-7])
+    def test_tol_must_be_positive(self, tol):
+        with pytest.raises(RelatedParameterError, match="tol"):
+            related_nodes(dense_graph(), "月色", RelatedParams(tol=tol))
+
+    def test_default_damping_is_tuned_value(self):
+        """默认阻尼是评测调出来的 0.96，不是随口写的。"""
+        assert RelatedParams().damping == pytest.approx(0.96)
 
 
 class TestServiceIntegration:

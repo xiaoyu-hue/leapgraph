@@ -88,15 +88,28 @@ class TestCommands:
         first = capsys.readouterr().out.strip().splitlines()[0]
         assert first.startswith("1. b")
 
-    def test_related_reports_strategy(self, tmp_path, capsys):
-        # 两个节点各度 1，种子孤立 → 应走扩散补全
+    def test_related_reports_seed_degree(self, tmp_path, capsys):
+        # 两个节点各度 1，种子孤立也要给出结果
         data = tmp_path / "ep.json"
         data.write_text(json.dumps({"episodes": [["a", "b"]] * 3}), encoding="utf-8")
         graph = tmp_path / "g.json"
         assert main(["learn", "-i", str(data), "-o", str(graph)]) == 0
         capsys.readouterr()
         assert main(["related", "-g", str(graph), "-s", "a"]) == 0
-        assert "扩散补全" in capsys.readouterr().err
+        err = capsys.readouterr().err
+        assert "度数 1" in err
+        assert "候选 1 个" in err
+
+    def test_related_damping_flag(self, tmp_path, capsys):
+        # 阻尼可调：0.5 时结果仍应正常输出，不因参数变化而崩
+        data = tmp_path / "ep.json"
+        data.write_text(json.dumps({"episodes": [["a", "b"], ["a", "b"], ["a", "b"]]}),
+                        encoding="utf-8")
+        graph = tmp_path / "g.json"
+        assert main(["learn", "-i", str(data), "-o", str(graph)]) == 0
+        capsys.readouterr()
+        assert main(["related", "-g", str(graph), "-s", "b", "--damping", "0.5"]) == 0
+        assert capsys.readouterr().out.strip().startswith("1.")
 
     def test_related_bad_seed_exit_code(self, tmp_path, capsys):
         data = tmp_path / "ep.json"

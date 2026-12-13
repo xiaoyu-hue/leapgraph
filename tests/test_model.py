@@ -200,7 +200,6 @@ def make_diffusion_result() -> DiffusionResult:
 def make_related_result() -> RelatedResult:
     return RelatedResult(
         seed="A",
-        method="neighbors",
         seed_degree=2,
         scores={"A": 0.5, "B": 0.3, "C": 0.2},
         ranking=("A", "B", "C"),

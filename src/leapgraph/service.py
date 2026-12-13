@@ -94,14 +94,16 @@ class LeapGraph:
         params: RelatedParams | None = None,
         backend: str | None = None,
     ) -> RelatedResult:
-        """查询与某个概念最相关的概念，自动选择排序策略。
+        """查询与某个概念最相关的概念。
 
         这是面向使用者的默认入口，取代了"自己判断该用 walk 还是 diffuse"。
-        种子连接度高时用一阶 NPMI 排序，孤立时用带度数惩罚的扩散补全，
-        具体走了哪条路由见返回值的 ``method`` 字段。
+        实现是把两路排名融合成一个分数：扩散（PPR）排名与种子直连邻居的
+        共现（NPMI）排名，用倒数排名融合（RRF）合成，分数归一化到最大值
+        为 1 并剔除种子自身。融合的理由、参数取值与被否掉的方案见
+        ``core/relevance.py`` 的模块说明。
 
-        walk() 给路径，diffuse() 给纯扩散排序，related() 给经过评测验证的
-        最佳排序——三者语义不同，不做互相替代。
+        walk() 给路径，diffuse() 给未归一化的原始扩散结果，
+        related() 是同一套扩散、再加一路一阶证据——三者不做互相替代。
         """
         if not self.graph.has_node(seed):
             available = ", ".join(sorted(self.graph.nodes)) or "（空）"

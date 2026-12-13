@@ -17,6 +17,7 @@
 | v1.1 | 2026-12-02 | 架构负责人 | 对应 0.4.0：新增 DiffusionParams、DiffusionResult、`diffuse` 方法与命令 |
 | v1.2 | 2026-12-02 | 架构负责人 | 对应 0.4.1：新增 RelatedParams、RelatedResult、`related` 方法与命令、`normalize_fullwidth` |
 | v1.3 | 2026-12-02 | 架构负责人 | 对应 0.5.0：`diffuse` / `related` 增加 backend 参数，DiffusionResult 增加 backend 字段，新增 2.10 后端选择 |
+| v1.4 | 2026-12-13 | 架构负责人 | 对应 0.9.0：`related` 取消按度数路由，改为扩散排名与一阶共现排名的 RRF 融合；`related` / `related_nodes` 增加 backend 参数；RelatedParams 只剩 damping/tol，RelatedResult 去掉 method；DiffusionParams 默认值改 0.96/1e-6 |
 
 ## 1. 接口概览
 
@@ -116,13 +117,13 @@ class IngestParams:
 ```python
 @dataclass
 class DiffusionParams:
-    damping: float = 0.85
-    tol: float = 1e-10
+    damping: float = 0.96
+    tol: float = 1e-6
     max_iter: int = 200
 ```
 
-- `damping`：阻尼系数，即每轮沿边继续扩散的概率，取值须在 (0, 1) 内。越小越贴近种子，越大越向全图铺开。
-- `tol`：收敛阈值，相邻两轮分数的一范数差小于该值即停止迭代。
+- `damping`：阻尼系数，即每轮沿边继续扩散的概率，取值须在 (0, 1) 内。越小越贴近种子，越大越向全图铺开。默认 0.96 由 705 个留出种子的检索评测确定（优于教科书的 0.85 达 +0.0090）。
+- `tol`：收敛阈值，相邻两轮分数的一范数差小于该值即停止迭代。默认 1e-6，与阻尼 0.96 配套。
 - `max_iter`：最大迭代轮数，防止不收敛时死循环。
 
 ### 2.7 DiffusionResult（v0.4.0 新增）
@@ -151,29 +152,28 @@ class DiffusionResult:
 
 `top(k, exclude_seeds=True)` 返回前 k 名 `(节点, 分数)`。默认剔除种子——种子恒为第一名，不参与命中统计。
 
-### 2.8 RelatedParams（v0.4.1 新增）
+### 2.8 RelatedParams（v0.4.1 新增，v0.9.0 精简）
 
 ```python
 @dataclass(frozen=True)
 class RelatedParams:
-    degree_threshold: int = 4
-    damping: float = 0.85
-    hub_penalty: float = 0.5
+    damping: float = 0.96
+    tol: float = 1e-6
 ```
 
 | 字段 | 类型 | 默认 | 说明 |
 |---|---|---|---|
-| `degree_threshold` | `int` | `4` | 度数达到该值时走一阶邻居排序，低于则走扩散补全 |
-| `damping` | `float` | `0.85` | 走扩散时的阻尼系数，须在 (0, 1) 内 |
-| `hub_penalty` | `float` | `0.5` | 扩散分数除以 `度数 ** hub_penalty`，用于压低枢纽词 |
+| `damping` | `float` | `0.96` | 扩散阻尼系数，须在 (0, 1) 内；默认值来自 705 题检索评测 |
+| `tol` | `float` | `1e-6` | 收敛阈值，须为正数；与阻尼 0.96 配套，更严更容易撞迭代上限 |
 
-### 2.9 RelatedResult（v0.4.1 新增）
+> v0.9.0 移除 `degree_threshold`、`hub_penalty`。按度数路由已被全量评测推翻（PPR 的优势集中在高度数档，整体仍胜一阶），枢纽惩罚实测显著变差，详见 [02-系统架构设计文档](02-系统架构设计文档.md) 与 CHANGELOG 0.9.0。`RelatedParams` 不含融合参数——`RRF_OFFSET=60`、`RRF_WEIGHT=0.2` 是模块常量，不开放调参。
+
+### 2.9 RelatedResult（v0.4.1 新增，v0.9.0 精简）
 
 ```python
 @dataclass(frozen=True)
 class RelatedResult:
     seed: str
-    method: str
     seed_degree: int
     scores: dict[str, float]
     ranking: tuple[str, ...]
@@ -184,9 +184,8 @@ class RelatedResult:
 | 字段 | 类型 | 说明 |
 |---|---|---|
 | `seed` | `str` | 查询的种子节点 |
-| `method` | `str` | 实际策略：`neighbors`（一阶）或 `diffusion`（扩散） |
-| `seed_degree` | `int` | 种子的连接度，即决定策略的那项指标 |
-| `scores` | `dict[str, float]` | 节点到相关度分数的映射 |
+| `seed_degree` | `int` | 种子的连接度；度数 1–2 说明语料证据稀薄，答案天然不可靠 |
+| `scores` | `dict[str, float]` | 节点到相关度分数的映射，已剔除种子，最大值为 1 |
 | `ranking` | `tuple[str, ...]` | 按 (分数降序, 名称升序) 排列 |
 
 ### 2.10 后端选择（v0.5.0 新增）
@@ -294,7 +293,7 @@ def diffuse(
 ```python
 from leapgraph import DiffusionParams
 
-result = lg.diffuse("月色", DiffusionParams(damping=0.85))
+result = lg.diffuse("月色", DiffusionParams(damping=0.96))
 for node, score in result.top(5):
     print(f"{node}: {score:.6f}")
 
@@ -303,38 +302,35 @@ result = lg.diffuse(["月色", "思念"])
 print(result.ranking[:10])
 ```
 
-#### related（v0.4.1 新增）
+#### related（v0.4.1 新增，v0.9.0 改为双路融合）
 
 ```python
 def related(
     self,
     seed: str,
     params: RelatedParams | None = None,
+    backend: str | None = None,
 ) -> RelatedResult
 ```
 
-查询与种子最相关的概念，按种子度数自动选择排序策略。**这是面向使用者的推荐入口**，不必自己判断该用 `walk` 还是 `diffuse`。
+查询与种子最相关的概念。**这是面向使用者的推荐入口**，不必自己判断该用 `walk` 还是 `diffuse`。
 
 - 参数 `seed`：单个种子节点，须存在于图中。
-- 参数 `params`：路由参数，省略时用默认值（阈值 4、阻尼 0.85、惩罚 0.5）。
-- 返回：`RelatedResult`，`method` 字段说明走了哪条路由。
-- 异常：种子不在图中抛 `UnknownNodeError`；阈值或惩罚为负、阻尼越界抛 `RelatedParameterError`。
+- 参数 `params`：扩散参数，省略时用默认值（阻尼 0.96、收敛阈值 1e-6）。
+- 参数 `backend`：计算后端，`"python"` / `"scipy"` / `"auto"`，省略时按环境变量选择（v1.3 起已有）。
+- 返回：`RelatedResult`，分数已归一化到最大值 1，且不含种子自身。
+- 异常：阻尼越界或收敛阈值非正抛 `RelatedParameterError`；种子不在图中抛 `UnknownNodeError`；后端取值非法抛 `DiffusionParameterError`。
 
-策略选择依据（离线评测，24 万字小说语料、10 个种子、100 个标注组）：
+实现把两路排名融合成一个分数：以种子为唯一质量源跑个性化 PageRank 得到扩散排名，种子直连邻居按边权（NPMI）得到一阶排名，两者用倒数排名融合
+`score = 1/(60 + rank_ppr) + 0.2/(60 + rank_npmi)` 相加（非邻居只有第一项），再归一化排序。
 
-| 条件 | 策略 | P@10 |
-|---|---|---|
-| 度数 ≥ 4 | 一阶邻居按 NPMI 边权排序 | 0.190 |
-| 度数 < 4 | PPR 扩散，分数 ÷ 度数^0.5 | 0.133（孤立种子上） |
-| 路由后整体 | — | **0.220**，MRR 0.599 |
-
-> **2026-12-04 复核注记**：上表数字的评分口径有误（分母取实际候选数，候选不足 10 个的种子被抬分），且测于建图修复前的旧图。修正口径后方法排名会反转，详见 [benchmark/README](../benchmark/README.md#评分口径)。表中数字仅作历史记录，不代表当前精度。
+v0.4.1–0.8.x 按种子度数在「一阶 NPMI 排序」与「PPR 扩散」之间切换，v0.9.0 改为融合。分档评测显示 PPR 的优势集中在高度数种子（度 16+ 领先 0.075），而度 9–15 上反而输给一阶（0.374 对 0.398）——两个信号各有强项，所以合成一个分数，而不是再按度数选。全量 448 个留出种子上 P@10 从 0.425 升到 0.465（+0.040，95% 置信区间 +0.030–+0.049）。数据见 [benchmark/RESULTS.md](../benchmark/RESULTS.md)。
 
 示例：
 
 ```python
 result = lg.related("闰土")
-print(result.method, result.seed_degree)   # neighbors 31
+print(result.seed_degree)   # 20——度数低说明语料证据稀薄
 for node, score in result.top(5):
     print(f"{node}: {score:.6f}")
 ```
@@ -413,7 +409,7 @@ def reset_backend_cache() -> None
 `LEAPGRAPH_PPR_BACKEND` 再缺省为 `auto`。`resolve_backend()` 返回实际会用的后端名，
 `reset_backend_cache()` 清空探测缓存（运行期动态安装依赖后需要调用）。
 
-`related_nodes()` 是 `LeapGraph.related()` 的纯函数实现：按种子度数选一阶排序或扩散补全，不修改图状态；种子不在图中、阈值或惩罚为负、阻尼越界时抛 `RelatedParameterError`。
+`related_nodes()` 是 `LeapGraph.related()` 的纯函数实现：单一路径跑 PPR 并排序，不修改图状态；阻尼越界、收敛阈值非正或种子不在图中时抛 `RelatedParameterError`。
 
 ### 3.4 I/O 函数
 
@@ -491,29 +487,28 @@ leapgraph cycles -g graph.json --max-length 6
 从种子扩散，输出全图相关度排名。
 
 ```bash
-leapgraph diffuse -g graph.json -s 月色 [-s 思念] [-k 10] [--damping 0.85] [--include-seeds]
+leapgraph diffuse -g graph.json -s 月色 [-s 思念] [-k 10] [--damping 0.96] [--include-seeds]
 ```
 
 - `-s/--seed`：种子概念，必须指定；重复给出即为多种子扩散，质量均分。
 - `-k/--top`：输出前 k 名，默认 10。
-- `--damping`：阻尼系数，取值 (0,1)，默认 0.85。
+- `--damping`：阻尼系数，取值 (0,1)，默认 0.96。
 - `--include-seeds`：结果中包含种子本身，默认剔除。
 - 排名输出到 stdout，简要统计（节点数、迭代轮数、是否收敛）输出到 stderr。
 - 种子为空或不在图中时返回退出码 4。
 
-### 4.6 related（v0.4.1 新增）
+### 4.6 related（v0.4.1 新增，v0.9.0 改为双路融合）
 
-查询与某概念最相关的概念，自动选择排序策略。
+查询与某概念最相关的概念。
 
 ```bash
-leapgraph related -g graph.json -s 闰土 [-k 10] [--degree-threshold 4] [--hub-penalty 0.5]
+leapgraph related -g graph.json -s 闰土 [-k 10] [--damping 0.96]
 ```
 
 - `-s/--seed`：种子概念，必须指定，只能一个。
 - `-k/--top`：输出前 k 名，默认 10。
-- `--degree-threshold`：度数达到该值时走一阶排序，默认 4。
-- `--hub-penalty`：扩散时按度数惩罚枢纽词的指数，默认 0.5。
-- 排名输出到 stdout；stderr 输出一行摘要，含种子度数、实际策略（一阶邻居 / 扩散补全）与候选数。
+- `--damping`：阻尼系数，取值 (0,1)，默认 0.96。
+- 排名输出到 stdout；stderr 输出一行摘要，含种子度数、候选数。
 - 种子不在图中返回退出码 4；参数非法同样返回 4。
 
 ### 4.7 demo

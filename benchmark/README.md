@@ -9,10 +9,29 @@
 ```bash
 python3 benchmark/build_graph.py                # 从 corpus/ 重建图，产出 graph.json + metrics.json
 python3 benchmark/health.py                     # 体检，与 0.6.0 基准逐项比对，不一致时退出码 2
+python3 benchmark/eval_auto.py                  # 全自动评测：留出语料当真值，不需要人工标注
 python3 benchmark/score.py labels.json          # 标注完成后计分（现在没有 labels.json）
 ```
 
-`build_graph.py` / `health.py` 需要 `jieba>=0.42`（`pip install "leapgraph[ingest]"`），不需要 numpy/scipy；`score.py` 只需要标准库。
+`build_graph.py` / `health.py` / `eval_auto.py` 需要 `jieba>=0.42`（`pip install "leapgraph[ingest]"`），不需要 numpy/scipy；`score.py` 只需要标准库。
+
+## 全自动评测（不需要人工标注）
+
+`eval_auto.py` 回答的是「改了排序逻辑之后变好还是变坏」，不需要任何人判分：
+
+1. 按片段序号的奇偶把语料切成两半，**偶数段建图**，奇数段留出。
+2. 真值 = 留出段里与种子真实共现 ≥2 次的词。两半互不重叠，真值不可能由图「背下来」。
+3. 三个口径：T1 直接保真（关联在训练与留出都出现）、T2 结构推断（留出共现但训练没建边）、T3 全量留出。
+4. 指标固定分母 10，附配对 bootstrap 区间。
+
+局限要说清楚：真值来自**语料共现**，衡量的是「找回多少真实共现过的词」，不是「语义上有多相关」。它对高频词天然有利，所以 Hub@10（结果里度数前 1% 的高频词占比）要一起看。要拿到语义相关性的绝对数字，仍得靠人工标注。
+
+```bash
+python3 benchmark/eval_auto.py --json out.json      # 结果另存，便于比对两次改动
+python3 benchmark/eval_auto.py --min-positives 3 --per-layer 0   # 入题门槛与每层种子上限
+```
+
+2026-12-13 的完整结果见 [RESULTS.md](RESULTS.md)。
 
 ## 语料
 
