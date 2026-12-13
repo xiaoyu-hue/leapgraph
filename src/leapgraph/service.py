@@ -4,8 +4,9 @@
 """
 from __future__ import annotations
 
+import json
 from pathlib import Path
-from typing import Sequence
+from typing import Iterable, Mapping, Sequence
 
 from leapgraph.core.cycles import find_cycles
 from leapgraph.core.evidence import EvidenceError, EvidenceIndex
@@ -14,8 +15,26 @@ from leapgraph.core.propagation import diffuse
 from leapgraph.core.relevance import related_nodes
 from leapgraph.core.walking import random_walk
 from leapgraph.io.corpus import load_episode_records
-from leapgraph.io.ingest import IngestParams, Tokenizer, build_episode_records
+from leapgraph.io.ingest import (
+    IngestParams,
+    Tokenizer,
+    build_episode_records,
+    normalize_aliases,
+)
 from leapgraph.io.serialize import load_graph_with_evidence, save_graph
+from leapgraph.profiles import MaterialProfile, ProfileName, resolve_material_profile
+from leapgraph.thinking import (
+    ConceptAnnotation,
+    ConceptRole,
+    FeedbackDecision,
+    FeedbackImportResult,
+    FeedbackRecord,
+    OpenLoop,
+    RelationAnnotation,
+    RelationKind,
+    ReviewStatus,
+    ThinkingState,
+)
 from leapgraph.model import (
     DiffusionParams,
     DiffusionResult,
@@ -44,10 +63,12 @@ class LeapGraph:
         graph: Graph,
         params: LearningParams,
         records: Sequence[EpisodeRecord] = (),
+        thinking: ThinkingState | None = None,
     ) -> None:
         self.graph = graph
         self.params = params
         self.records = tuple(records)
+        self.thinking = thinking or ThinkingState()
         self._evidence: EvidenceIndex | None = None
 
     @property
@@ -66,9 +87,23 @@ class LeapGraph:
         cls,
         records: Sequence[EpisodeRecord],
         params: LearningParams | None = None,
+        *,
+        aliases: Mapping[str, str] | None = None,
     ) -> LeapGraph:
         """从带出处的片段记录学习语义图，并保留证据层。"""
         params = params or LearningParams()
+        if aliases:
+            records = tuple(
+                EpisodeRecord(
+                    id=record.id,
+                    concepts=normalize_aliases(record.concepts, aliases),
+                    text=record.text,
+                    source=record.source,
+                    offset=record.offset,
+                    source_kind=record.source_kind,
+                )
+                for record in records
+            )
         episodes = [list(record.concepts) for record in records]
         graph = learn_weights(episodes, params)
         return cls(graph, params, tuple(records))
@@ -111,13 +146,75 @@ class LeapGraph:
         ingest_params: IngestParams | None = None,
         tokenizer: Tokenizer | None = None,
         source: str | None = None,
+        *,
+        profile: ProfileName | MaterialProfile | None = None,
+        protected_terms: Sequence[str] = (),
+        aliases: Mapping[str, str] | None = None,
+        source_kind: str | None = None,
     ) -> LeapGraph:
-        """从纯文本摄入、学习，并保留原文片段出处。"""
+        """从纯文本摄入、学习，并保留原文片段出处。
+
+        profile 提供可复现的材料规模参数组合；显式传入的 params 与
+        ingest_params 优先于 profile。protected_terms 是材料所有者声明的
+        完整概念，库不内置个人词表。
+        """
+        resolved = resolve_material_profile(
+            profile, protected_terms=protected_terms
+        )
+        if resolved is not None:
+            ingest_params = ingest_params or resolved.ingest_params
+            params = params or resolved.learning_params
+            if aliases:
+                ingest_params = IngestParams(
+                    unit=ingest_params.unit,
+                    min_length=ingest_params.min_length,
+                    use_pos=ingest_params.use_pos,
+                    max_terms=ingest_params.max_terms,
+                    stopwords=ingest_params.stopwords,
+                    userdict=ingest_params.userdict,
+                    strip_appendix=ingest_params.strip_appendix,
+                    normalize_script=ingest_params.normalize_script,
+                    hmm=ingest_params.hmm,
+                    protected_terms=ingest_params.protected_terms,
+                    aliases={**ingest_params.aliases, **aliases},
+                )
+        elif protected_terms:
+            base_ingest = ingest_params or IngestParams()
+            ingest_params = IngestParams(
+                unit=base_ingest.unit,
+                min_length=base_ingest.min_length,
+                use_pos=base_ingest.use_pos,
+                max_terms=base_ingest.max_terms,
+                stopwords=base_ingest.stopwords,
+                userdict=base_ingest.userdict,
+                strip_appendix=base_ingest.strip_appendix,
+                normalize_script=base_ingest.normalize_script,
+                hmm=base_ingest.hmm,
+                protected_terms=base_ingest.protected_terms
+                | frozenset(protected_terms),
+                aliases={**base_ingest.aliases, **(aliases or {})},
+            )
+        elif aliases:
+            base_ingest = ingest_params or IngestParams()
+            ingest_params = IngestParams(
+                unit=base_ingest.unit,
+                min_length=base_ingest.min_length,
+                use_pos=base_ingest.use_pos,
+                max_terms=base_ingest.max_terms,
+                stopwords=base_ingest.stopwords,
+                userdict=base_ingest.userdict,
+                strip_appendix=base_ingest.strip_appendix,
+                normalize_script=base_ingest.normalize_script,
+                hmm=base_ingest.hmm,
+                protected_terms=base_ingest.protected_terms,
+                aliases={**base_ingest.aliases, **aliases},
+            )
         records = build_episode_records(
             text,
             ingest_params,
             tokenizer,
             source=source,
+            source_kind=source_kind,
         )
         return cls.from_records(records, params)
 
@@ -197,6 +294,30 @@ class LeapGraph:
             self._require_node(cue)
         return self.evidence.complete(cue_tuple, evidence_params, support_limit)
 
+    def source_summary(self) -> dict[str, dict[str, int]]:
+        """按来源分层汇总片段数与概念数，避免不同材料混成一团。"""
+        counts: dict[str, int] = {}
+        concepts_by_kind: dict[str, set[str]] = {}
+        for record in self.records:
+            kind = record.source_kind or "unspecified"
+            counts[kind] = counts.get(kind, 0) + 1
+            concepts_by_kind.setdefault(kind, set()).update(record.concepts)
+        return {
+            kind: {
+                "records": counts[kind],
+                "concepts": len(concepts_by_kind[kind]),
+            }
+            for kind in sorted(counts)
+        }
+
+    def records_by_source_kind(
+        self, source_kind: str
+    ) -> tuple[EpisodeRecord, ...]:
+        """只取某一来源层的证据片段。"""
+        return tuple(
+            record for record in self.records if record.source_kind == source_kind
+        )
+
     def explain(
         self,
         seed: str,
@@ -208,15 +329,163 @@ class LeapGraph:
         self._require_node(candidate)
         return self.evidence.support((seed,), candidate, support_limit)
 
+    def annotate_concept(
+        self,
+        concept: str,
+        roles: Iterable[ConceptRole | str],
+        *,
+        status: ReviewStatus | str = ReviewStatus.CONFIRMED,
+        note: str | None = None,
+        source: str | None = None,
+    ) -> ConceptAnnotation:
+        """标注概念在作者思维中的角色。"""
+        self._require_node(concept)
+        return self.thinking.annotate_concept(
+            concept, roles, status=status, note=note, source=source
+        )
+
+    def annotate_relation(
+        self,
+        source: str,
+        target: str,
+        kind: RelationKind | str = RelationKind.RELATED,
+        *,
+        status: ReviewStatus | str = ReviewStatus.CANDIDATE,
+        note: str | None = None,
+        evidence_ids: Iterable[int] = (),
+    ) -> RelationAnnotation:
+        """标注关系类型与确认状态；候选关系不自动成为作者判断。"""
+        self._require_node(source)
+        self._require_node(target)
+        return self.thinking.annotate_relation(
+            source,
+            target,
+            kind,
+            status=status,
+            note=note,
+            evidence_ids=evidence_ids,
+        )
+
+    def record_feedback(
+        self,
+        target: str,
+        decision: FeedbackDecision | str,
+        *,
+        note: str | None = None,
+        created_at: str | None = None,
+    ) -> FeedbackRecord:
+        """记录作者反馈，并同步概念或关系的确认状态。"""
+        return self.thinking.record_feedback(
+            target, decision, note=note, created_at=created_at
+        )
+
+    def import_feedback(
+        self, items: Iterable[Mapping[str, object]]
+    ) -> FeedbackImportResult:
+        """导入探索器反馈，更新作者确认状态。
+
+        概念或关系尚无标注时会先建立 candidate 标注，再应用作者反馈；
+        完全相同的反馈记录只导入一次。未知概念直接报错，避免外部文件
+        把新词静默写进作者图。
+        """
+        imported = 0
+        skipped = 0
+        created_concepts = 0
+        created_relations = 0
+        existing = {
+            (item.target, item.decision, item.note, item.created_at)
+            for item in self.thinking.feedback
+        }
+        for item in items:
+            target = str(item.get("target", "")).strip()
+            if not target:
+                raise ValueError("反馈记录缺少 target")
+            decision = FeedbackDecision(str(item.get("decision", "")))
+            note = str(item["note"]) if item.get("note") is not None else None
+            created_at = (
+                str(item["created_at"])
+                if item.get("created_at") is not None
+                else None
+            )
+            key = (target, decision, note, created_at)
+            if key in existing:
+                skipped += 1
+                continue
+
+            if "->" in target:
+                source, relation_target = [
+                    part.strip() for part in target.split("->", 1)
+                ]
+                self._require_node(source)
+                self._require_node(relation_target)
+                has_relation = any(
+                    relation.source == source
+                    and relation.target == relation_target
+                    for relation in self.thinking.relations.values()
+                )
+                if not has_relation:
+                    self.annotate_relation(
+                        source,
+                        relation_target,
+                        RelationKind.RELATED,
+                        status=ReviewStatus.CANDIDATE,
+                        note="探索器反馈导入时建立的候选关系",
+                    )
+                    created_relations += 1
+                target = f"{source} -> {relation_target}"
+                key = (target, decision, note, created_at)
+                if key in existing:
+                    skipped += 1
+                    continue
+            else:
+                self._require_node(target)
+                if target not in self.thinking.concepts:
+                    self.annotate_concept(
+                        target,
+                        [ConceptRole.CONCEPT],
+                        status=ReviewStatus.CANDIDATE,
+                        note="探索器反馈导入时建立的概念标注",
+                    )
+                    created_concepts += 1
+
+            self.record_feedback(
+                target, decision, note=note, created_at=created_at
+            )
+            existing.add(key)
+            imported += 1
+        return FeedbackImportResult(
+            imported=imported,
+            skipped_duplicates=skipped,
+            created_concepts=created_concepts,
+            created_relations=created_relations,
+        )
+
+    def import_feedback_file(self, path: str | Path) -> FeedbackImportResult:
+        """从探索器导出的 JSON 文件导入反馈。"""
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            items = data.get("feedback")
+        else:
+            items = data
+        if not isinstance(items, list) or not all(
+            isinstance(item, dict) for item in items
+        ):
+            raise ValueError("反馈文件格式错误：需要 feedback 数组")
+        return self.import_feedback(items)
+
+    def open_loops(self) -> tuple[OpenLoop, ...]:
+        """检测原则无行动、风险无对策、问题无反馈等未闭合结构。"""
+        return self.thinking.open_loops(self.graph, self.records)
+
     def save(self, path: str | Path) -> None:
-        """保存语义图、学习参数与证据片段。"""
-        save_graph(self.graph, self.params, path, self.records)
+        """保存语义图、学习参数、证据片段与思维状态。"""
+        save_graph(self.graph, self.params, path, self.records, self.thinking)
 
     @classmethod
     def load(cls, path: str | Path) -> LeapGraph:
-        """从文件加载图、学习参数与证据片段；兼容旧图文件。"""
-        graph, params, records = load_graph_with_evidence(path)
-        return cls(graph, params, records)
+        """从文件加载图、学习参数、证据片段与思维状态；兼容旧图文件。"""
+        graph, params, records, thinking = load_graph_with_evidence(path)
+        return cls(graph, params, records, thinking)
 
     def _require_node(self, node: str) -> None:
         if not self.graph.has_node(node):

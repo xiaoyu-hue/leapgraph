@@ -16,6 +16,7 @@ import json
 from pathlib import Path
 
 from leapgraph.model import EpisodeRecord, Graph, LeapGraphError, LearningParams
+from leapgraph.thinking import ThinkingState
 
 FORMAT_VERSION = "0.2"
 
@@ -29,6 +30,7 @@ def save_graph(
     params: LearningParams,
     path: str | Path,
     records: tuple[EpisodeRecord, ...] = (),
+    thinking: ThinkingState | None = None,
 ) -> None:
     """把图与学习参数保存为 JSON 文件。
 
@@ -53,6 +55,7 @@ def save_graph(
             "smoothing": params.smoothing,
             "min_weight": params.min_weight,
             "min_cooccurrence": params.min_cooccurrence,
+            "max_neighbors_per_node": params.max_neighbors_per_node,
         },
         "episodes": [
             {
@@ -61,9 +64,11 @@ def save_graph(
                 "text": record.text,
                 "source": record.source,
                 "offset": record.offset,
+                "source_kind": record.source_kind,
             }
             for record in records
         ],
+        "thinking": thinking.to_dict() if thinking is not None else ThinkingState().to_dict(),
     }
     p = Path(path)
     p.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -71,7 +76,7 @@ def save_graph(
 
 def load_graph_with_evidence(
     path: str | Path,
-) -> tuple[Graph, LearningParams, tuple[EpisodeRecord, ...]]:
+) -> tuple[Graph, LearningParams, tuple[EpisodeRecord, ...], ThinkingState]:
     """从 JSON 文件加载图与学习参数。
 
     异常:
@@ -110,6 +115,11 @@ def load_graph_with_evidence(
         min_weight=float(params_data.get("min_weight", 0.0)),
         # v0.1 文件无此字段；其旧行为等价于不过滤（下限 1）
         min_cooccurrence=int(params_data.get("min_cooccurrence", 1)),
+        max_neighbors_per_node=(
+            int(params_data["max_neighbors_per_node"])
+            if params_data.get("max_neighbors_per_node") is not None
+            else None
+        ),
     )
     records: list[EpisodeRecord] = []
     for index, item in enumerate(data.get("episodes", [])):
@@ -125,12 +135,17 @@ def load_graph_with_evidence(
                 text=item.get("text"),
                 source=item.get("source"),
                 offset=item.get("offset"),
+                source_kind=item.get("source_kind"),
             )
         )
-    return graph, params, tuple(records)
+    thinking_data = data.get("thinking")
+    thinking = ThinkingState.from_dict(
+        thinking_data if isinstance(thinking_data, dict) else None
+    )
+    return graph, params, tuple(records), thinking
 
 
 def load_graph(path: str | Path) -> tuple[Graph, LearningParams]:
     """兼容旧接口：只返回图与学习参数，忽略证据片段。"""
-    graph, params, _records = load_graph_with_evidence(path)
+    graph, params, _records, _thinking = load_graph_with_evidence(path)
     return graph, params

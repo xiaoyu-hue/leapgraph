@@ -15,7 +15,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, Iterable, Sequence
+from typing import Callable, Iterable, Mapping, Sequence
 
 from leapgraph.model import EpisodeRecord, LeapGraphError
 
@@ -126,6 +126,12 @@ class IngestParams:
             opencc-py；自定义词典应使用简体词形。
         hmm: 是否启用 jieba HMM 未知词识别，默认开启。关闭后摄入显著更快，
             但未知专名更容易被切碎；仅默认分词器使用。
+        aliases: 别名到规范概念的映射，如 {"滑鼠": "鼠标"}。别名与规范名
+            都会作为保护短语识别，概念层统一保存规范名，证据原文不变。
+        protected_terms: 调用方显式声明、必须作为完整概念保留的短语。
+            默认分词器会把它们加入 jieba 词典；自定义分词器下，摄入层会
+            在片段中识别这些短语并合并其组成部分。库不内置个人词表，
+            保护词完全由材料所有者决定并可复现。
     """
 
     unit: str = "sentence"
@@ -137,6 +143,8 @@ class IngestParams:
     strip_appendix: bool = True
     normalize_script: str = "simplified"
     hmm: bool = True
+    protected_terms: frozenset[str] = field(default_factory=frozenset)
+    aliases: Mapping[str, str] = field(default_factory=dict)
 
 
 def load_stopwords(path: str | Path) -> frozenset[str]:
@@ -244,7 +252,10 @@ def _convert_to_simplified(text: str) -> str:
 
 
 def _make_jieba_tokenizer(
-    userdict: str | None = None, *, hmm: bool = True
+    userdict: str | None = None,
+    *,
+    hmm: bool = True,
+    protected_terms: frozenset[str] = frozenset(),
 ) -> Tokenizer:
     """构造 jieba 词性分词器。延迟导入，保持核心库零依赖。"""
     try:
@@ -259,6 +270,9 @@ def _make_jieba_tokenizer(
         if not Path(userdict).exists():
             raise IngestError(f"自定义词典不存在: {userdict}")
         jieba.load_userdict(userdict)
+    for term in sorted(protected_terms):
+        if term.strip():
+            jieba.add_word(term.strip(), freq=1_000_000, tag="n")
 
     def tokenize(text: str) -> Iterable[tuple[str, str]]:
         return [(word, flag) for word, flag in pseg.cut(text, HMM=hmm)]
@@ -297,11 +311,55 @@ def _windows(terms: Sequence[str], max_terms: int) -> list[list[str]]:
     return chunks
 
 
+def _apply_protected_terms(
+    terms: list[str], unit_text: str, protected_terms: frozenset[str]
+) -> list[str]:
+    """把调用方声明的完整短语合并为概念，保留首次出现顺序。
+
+    默认 jieba 分词器通常已直接产出完整短语；自定义分词器可能只产出
+    组成部分。此时只要原文片段包含保护短语，就加入完整概念，并移除
+    被该短语完全包含的组成部分，避免同一语义同时以碎片和整词重复计数。
+    """
+    present = [
+        term.strip()
+        for term in protected_terms
+        if term.strip() and term.strip() in unit_text
+    ]
+    if not present:
+        return terms
+    present_set = set(present)
+    merged = [
+        term
+        for term in terms
+        if term in present_set
+        or not any(term != protected and term in protected for protected in present)
+    ]
+    for term in sorted(present, key=unit_text.find):
+        if term not in merged:
+            merged.append(term)
+    return merged
+
+
+def normalize_aliases(
+    concepts: Iterable[str], aliases: Mapping[str, str]
+) -> tuple[str, ...]:
+    """把别名归一为规范概念，并按首次出现顺序去重。"""
+    result: list[str] = []
+    seen: set[str] = set()
+    for concept in concepts:
+        canonical = aliases.get(concept, concept).strip()
+        if canonical and canonical not in seen:
+            seen.add(canonical)
+            result.append(canonical)
+    return tuple(result)
+
+
 def build_episode_records(
     text: str,
     params: IngestParams | None = None,
     tokenizer: Tokenizer | None = None,
     source: str | None = None,
+    source_kind: str | None = None,
 ) -> list[EpisodeRecord]:
     """把纯文本转成带原文出处的概念片段记录。"""
     params = params or IngestParams()
@@ -310,10 +368,22 @@ def build_episode_records(
             f"未知的简繁归一模式: {params.normalize_script}"
             "（可选 simplified / none）"
         )
+    aliases = {
+        str(alias).strip(): str(canonical).strip()
+        for alias, canonical in params.aliases.items()
+        if str(alias).strip() and str(canonical).strip()
+    }
+    protected_terms = params.protected_terms | frozenset(aliases) | frozenset(
+        aliases.values()
+    )
     tokenize = (
         tokenizer
         if tokenizer is not None
-        else _make_jieba_tokenizer(params.userdict, hmm=params.hmm)
+        else _make_jieba_tokenizer(
+            params.userdict,
+            hmm=params.hmm,
+            protected_terms=protected_terms,
+        )
     )
 
     # 先归一再切分：全角字母若留到分词阶段，会被拆成单字符 token 并遭词性过滤。
@@ -344,6 +414,8 @@ def build_episode_records(
             seen.add(cleaned)
             terms.append(cleaned)
 
+        terms = _apply_protected_terms(terms, tokenize_text, protected_terms)
+        terms = list(normalize_aliases(terms, aliases))
         if len(terms) < 2:
             continue
         windows = (
@@ -359,6 +431,7 @@ def build_episode_records(
                     text=unit_text,
                     source=source,
                     offset=offset if offset >= 0 else None,
+                    source_kind=source_kind,
                 )
             )
     return records
@@ -402,6 +475,7 @@ def ingest_file_records(
     path: str | Path,
     params: IngestParams | None = None,
     tokenizer: Tokenizer | None = None,
+    source_kind: str | None = None,
 ) -> list[EpisodeRecord]:
     """读取 UTF-8 文本文件并转成带来源路径的片段记录。"""
     p = Path(path)
@@ -413,4 +487,6 @@ def ingest_file_records(
         raise IngestError(f"读取文本文件失败: {p} — {exc}") from exc
     except UnicodeDecodeError as exc:
         raise IngestError(f"文本文件不是 UTF-8 编码: {p}") from exc
-    return build_episode_records(text, params, tokenizer, source=str(p))
+    return build_episode_records(
+        text, params, tokenizer, source=str(p), source_kind=source_kind
+    )

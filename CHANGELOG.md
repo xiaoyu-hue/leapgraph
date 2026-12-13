@@ -4,6 +4,24 @@
 
 格式遵循 [Keep a Changelog 1.1.0](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循[语义化版本 2.0.0](https://semver.org/lang/zh-CN/spec/v2.0.0.html)。每条变更按类型归类：新增（Added）、变更（Changed）、修复（Fixed）、废弃（Deprecated）、移除（Removed）、安全（Security）。版本按时间倒序排列。
 
+## [0.13.0] - 2026-12-13
+
+### 新增
+
+- 小材料模式：新增 `MaterialProfile`、`small_material_profile()`、`default_material_profile()`、`resolve_material_profile()` 与 `recommend_material_profile()`。`LeapGraph.from_text(profile="small")` 使用段落切分、单片段最多 12 个概念、`min_cooccurrence=1`，并通过 `LearningParams.max_neighbors_per_node=30` 做对称边稀疏化；默认行为不变，推荐函数不自动改变参数。
+- 概念保护：`IngestParams.protected_terms` 与 `LeapGraph.from_text(protected_terms=[...])` 允许材料所有者显式声明必须完整保留的短语；默认 jieba 分词器动态加入词典，自定义分词器下摄入层合并组成部分。库不内置个人词表。
+- 命令行：`ingest` 与 `learn` 新增 `--profile default/small`；`ingest` 新增可重复的 `--protected-term`，`learn` 新增 `--max-neighbors`。摄入 meta 记录 profile、max_terms 与 protected_terms，图文件保存 `max_neighbors_per_node` 并兼容旧文件。
+- 思维外化内核：新增 `ConceptRole`、`RelationKind`、`ReviewStatus`、`FeedbackDecision`、`ThinkingState` 与 `OpenLoop`。概念可标注核心、层级、原则、边界、风险、成本、行动、反馈、问题与迁移角色；关系严格区分候选与作者已确认；作者反馈同步确认状态并随图文件持久化；`LeapGraph.open_loops()` 确定性检测原则无行动、风险无对策、问题无反馈、概念无证据与候选关系未确认。
+
+### 测试
+
+- 六算子接地：新增 `build_grounded_context()`、`think_grounded()`、`candidate_relations_from_mindmap()` 与 `apply_candidate_relations()`。六算子可读取个人图相关概念、原始证据、思维角色、已确认关系、作者反馈与未闭合结构；自动选择包含种子的最短闭环；接地运行时禁用通用缓存，避免不同材料串扰。CLI 新增 `mind --graph` 与 `--apply-candidates`，候选关系只以 candidate 状态写回。
+- 本地思维探索器：新增 `explorer_data()`、`render_explorer()`、`write_explorer()` 与 CLI `explore`。生成单文件离线 HTML，支持搜索、角色与证据查看、相关概念展开、随机跳跃、候选关系反馈导出和未闭合结构查看；不加载外部资源，不自动上传或改写个人图。
+- 仓库边界：探索器、自动标注与探索生成的全部 HTML/HTM 文件一律不入库；已有 benchmark HTML 已移出 Git 跟踪，本地文件保留。
+- 反馈导入闭环：新增 `LeapGraph.import_feedback()`、`import_feedback_file()`、`FeedbackImportResult` 与 CLI `feedback-import`。探索器反馈可导入个人图并更新确认状态，支持导入后重新生成探索器；重复记录自动跳过，未知概念报错。
+- 来源分层与别名：`EpisodeRecord` 新增 `source_kind`，摄入、经验数据、图文件与探索器全链路保留来源层；`IngestParams.aliases` 与 CLI `--alias 别名=规范名` 支持地区词、同义词和作者别称归一，证据原文不变。新增 `source_summary()` 与 `records_by_source_kind()`。
+- 新增 25 项小材料模式、概念保护、边稀疏化、思维角色、作者反馈、未闭合检测、参数校验、序列化与 CLI 测试。真实个人材料本地验证中，核心概念进图数由默认 16/31 提升至小材料模式 22/31，声明保护词后为 31/31；个人材料不入库、不公开。
+
 ## [0.12.0] - 2026-12-13
 
 ### 新增

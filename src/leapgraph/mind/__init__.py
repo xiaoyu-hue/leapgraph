@@ -33,6 +33,13 @@ from .operators import (
     render,
     validate,
 )
+from .grounded import (
+    GroundedContext,
+    apply_candidate_relations,
+    build_grounded_context,
+    candidate_relations_from_mindmap,
+    think_grounded,
+)
 from .orchestrator import STEP_LABELS, MindMap, MindNode, think
 
 __all__ = [
@@ -41,5 +48,7 @@ __all__ = [
     "diverge", "converge", "layer", "cycle", "analogy", "essence",
     "validate", "render", "collect_items",
     "MindMap", "MindNode", "think", "STEP_LABELS",
+    "GroundedContext", "build_grounded_context", "think_grounded",
+    "candidate_relations_from_mindmap", "apply_candidate_relations",
     "clear_cache",
 ]

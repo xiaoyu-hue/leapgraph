@@ -3,8 +3,8 @@
 > 从经验数据中学习概念关联、执行带温度的随机跳跃、并检测闭环的 Python 算法库。核心零依赖，扩散可选加速。
 
 ![Python](https://img.shields.io/badge/Python-3.11%20to%203.15-blue)
-![版本](https://img.shields.io/badge/version-0.12.0-green)
-![测试](https://img.shields.io/badge/tests-301%20passed-brightgreen)
+![版本](https://img.shields.io/badge/version-0.13.0-green)
+![测试](https://img.shields.io/badge/tests-326%20passed-brightgreen)
 ![依赖](https://img.shields.io/badge/core%20deps-none-brightgreen)
 ![CI](https://github.com/xiaoyu-hue/leapgraph/actions/workflows/ci.yml/badge.svg)
 ![代码许可](https://img.shields.io/badge/code-PolyForm%20NC%201.0.0-orange)
@@ -60,13 +60,15 @@ leapgraph cycles -g graph.json --max-length 3
 ## 核心能力
 
 - **文本摄入**（`ingest`）：把纯文本切成概念片段——文末注释自动剥离、按句或按段切分、OpenCC 简繁归一、jieba 词性分词、停用词与词性双过滤、片段内去重。分词器可替换，核心库仍零依赖。
-- **权重学习**：共现统计 + NPMI（归一化点互信息）计算边权，权重落在 [0,1]；只同框一次的偶然搭配不建边。
+- **权重学习**：共现统计 + NPMI（归一化点互信息）计算边权，权重落在 [0,1]；默认只同框一次的偶然搭配不建边。
+- **小材料模式**（0.13.0 新增）：`profile="small"` 面向个人笔记、聊天记录与手写概念图转录，段落切分、单片段最多 12 个概念、保留单次共现，并以每节点最多 30 条边抑制边爆炸；`protected_terms` 由材料所有者显式声明必须完整保留的短语，库不内置个人词表。
 - **带温度的跳跃**：按边权与温度采样下一步，默认避免立即回头，并对近期访问过的概念施加衰减惩罚，减少小范围反复打转。温度越低越接近确定性（近似"逻辑"），越高越随机（近似"跳跃"）。可用 `WalkParams(avoid_backtrack=False, repeat_penalty=0)` 恢复旧版纯温度采样。
 - **可解释的每一步**：游走记录每一步所有候选节点的采样概率与实际选择。
 - **全图相关度排序**：个性化 PageRank（PPR）扩散，给出全图每个节点的相关度与稳定排序；无随机源，同输入必同输出。
 - **相关概念查询**（`related()`）：PPR 扩散排名与一阶 NPMI 排名融合；可选证据二部图第三路信号。
 - **证据层**（`related_evidence()` / `complete()` / `explain()`）：保留原始片段、来源与偏移，联想结果可回到支撑原文；多线索补全融合证据图与 Hopfield 模式补全。
 - **闭环检测**：枚举简单环（长度 ≥ 3，排除 A→B→A 的往返），规范化去重。
+- **思维外化内核**（0.13.0 新增）：概念可标注核心、原则、边界、风险、行动、反馈等思维角色；关系区分候选与作者已确认；作者反馈可持久化；`open_loops()` 确定性检测原则无行动、风险无对策、问题无反馈、候选未确认等未闭合结构。
 - **可选的结构化联想**（`leapgraph.mind`，0.7.0 新增，0.8.0 起有命令行）：把发散、收敛、分层、闭环、类比、追问本质六种思维操作编排成可展开的思维网络，`leapgraph mind 概念` 一条命令跑完（详见[结构化联想](#结构化联想可选)）。
 - **核心零依赖**：默认安装只用 Python 标准库；`[fast]` 与 `[ingest]` 是可选加速/摄入层。
 - **双入口**：Python API 与命令行共享同一套应用层逻辑，行为一致。
@@ -95,7 +97,7 @@ pip install "leapgraph[dev]"           # 开发：测试、覆盖率、类型检
 验证安装：
 
 ```bash
-leapgraph --version    # 预期：leapgraph 0.12.0
+leapgraph --version    # 预期：leapgraph 0.13.0
 ```
 
 `leapgraph` 命令由 `[project.scripts]` 注册；若不在 PATH 中，可用 `python -m leapgraph.cli` 等价调用。
@@ -182,12 +184,51 @@ print(lg.explain("月色", "中秋"))
 
 `related(use_evidence=True)` 只改变排序；`related_evidence()` 同时返回支撑片段。旧图文件没有证据片段时仍可加载和查询默认 `related()`，证据查询会明确报错。
 
+小规模个人材料可显式使用小材料模式，并声明必须完整保留的概念：
+
+```python
+lg = LeapGraph.from_text(
+    open("notes.txt", encoding="utf-8").read(),
+    profile="small",
+    protected_terms=["边界感", "长期主义"],
+    source="notes.txt",
+)
+```
+
+`recommend_material_profile(len(text))` 只给出建议，不自动改变参数。默认行为保持不变。
+
+思维角色、作者反馈与未闭合检测：
+
+```python
+lg.annotate_concept("边界感", ["core", "boundary", "principle"])
+lg.annotate_relation("边界感", "规则", "constrains")  # 默认只是候选
+lg.record_feedback("边界感 -> 规则", "accept")       # 作者确认后才成立
+print(lg.open_loops())
+```
+
+六算子接地到个人图与证据：
+
+```bash
+leapgraph mind 边界感 --graph personal.json
+leapgraph mind 边界感 --graph personal.json --apply-candidates
+```
+
+本地思维探索器：
+
+```bash
+leapgraph explore --graph personal.json --out explorer.html
+```
+
+生成单文件离线 HTML，不需要服务器、不加载外部资源。所有探索器、自动标注与探索生成的 HTML 均已通过 `.gitignore` 排除，一律不入库。支持搜索概念、查看思维角色与原始证据、点击展开相关概念、随机跳跃、查看候选关系与未闭合结构，并把页面中的接受/拒绝/待验证反馈导出为 JSON。反馈不会自动上传，也不会静默改写个人图。
+
+`--graph` 会把个人图相关概念、原始证据、思维角色、已确认关系、作者反馈与未闭合结构注入六算子，并自动选择包含种子的最短闭环。`--apply-candidates` 只把结果写成候选关系，等待作者确认，不会自动成为已确认判断。
+
 ### 命令行
 
 | 子命令 | 作用 | 主要参数 |
 |---|---|---|
-| `ingest` | 从纯文本提取概念片段 | `-i` 输入，`-o` 输出，`--unit` 切分单位，`--no-pos` 关闭词性过滤，`--min-length` 词长下限，`--max-terms` 单片段词数上限，`--keep-appendix` 保留注释，`--stopwords` 追加停用词，`--userdict` 自定义词典，`--script simplified/none` 简繁归一，`--no-hmm` 快速摄入 |
-| `learn` | 学习并保存图 | `-i` 输入，`-o` 输出，`--no-smoothing`，`--min-cooccurrence` 共现下限（默认 2） |
+| `ingest` | 从纯文本提取概念片段 | `-i` 输入，`-o` 输出，`--unit` 切分单位，`--no-pos` 关闭词性过滤，`--min-length` 词长下限，`--max-terms` 单片段词数上限，`--keep-appendix` 保留注释，`--stopwords` 追加停用词，`--userdict` 自定义词典，`--profile default/small` 材料配置，`--protected-term` 完整概念保护，`--script simplified/none` 简繁归一，`--no-hmm` 快速摄入 |
+| `learn` | 学习并保存图 | `-i` 输入，`-o` 输出，`--profile default/small`，`--no-smoothing`，`--min-cooccurrence` 共现下限，`--max-neighbors` 每节点边数上限 |
 | `walk` | 带温度跳跃 | `-g` 图，`-s` 起点，`-n` 步数，`-t` 温度，`--seed` 种子，`--repeat-penalty` 重复惩罚，`--allow-backtrack` 允许立即回头 |
 | `cycles` | 枚举闭环 | `-g` 图，`--max-length` 最大环长 |
 | `diffuse` | 全图相关度排序 | `-g` 图，`-s` 种子（可重复），`-k` 前 k 名，`--damping`，`--include-seeds` |
@@ -364,7 +405,7 @@ leapgraph/
 │   ├── service.py           # 应用层：LeapGraph 门面
 │   ├── cli.py               # 适配层：命令行
 │   └── py.typed             # PEP 561 类型标记
-├── tests/                   # 301 项单元测试（含 mind 的 47 项 mock 测试）
+├── tests/                   # 326 项单元测试（含 mind 的 47 项 mock 测试）
 ├── benchmark/               # 可复现基准与规模压测
 ├── .github/workflows/       # CI：3 平台 × 5 版本 + 打包
 ├── docs/                    # 项目文档
@@ -385,7 +426,7 @@ python -m pytest -q --cov=leapgraph --cov-report=term-missing # 覆盖率
 python -m mypy src/leapgraph                                  # 类型检查
 ```
 
-当前：301 项测试通过（安装可选依赖时）（含 mind 扩展 47 项 mock 测试，不联网）。测试覆盖权重学习、温度效应、种子复现、环去重、数据清洗、序列化往返、版本校验、端到端流程、命令行退出码、全角归一、扩散收敛与双后端一致性、相关查询的归一化与排序、mind 算子的 JSON 字段校验、残缺重试、并发编排与缓存等。
+当前：326 项测试通过（安装可选依赖时）（含 mind 扩展 47 项 mock 测试，不联网）。测试覆盖权重学习、温度效应、种子复现、环去重、数据清洗、序列化往返、版本校验、端到端流程、命令行退出码、全角归一、扩散收敛与双后端一致性、相关查询的归一化与排序、mind 算子的 JSON 字段校验、残缺重试、并发编排与缓存等。
 
 ## 性能
 

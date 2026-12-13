@@ -99,18 +99,21 @@ def load_episode_records(path: str | Path) -> list[EpisodeRecord]:
 
     records: list[EpisodeRecord] = []
     for idx, episode in enumerate(episodes):
-        text = source = None
+        text = source = source_kind = None
         offset = None
         labels_raw = episode
         if isinstance(episode, dict):
             labels_raw = episode.get("concepts")
             text = episode.get("text")
             source = episode.get("source")
+            source_kind = episode.get("source_kind")
             offset = episode.get("offset")
             if text is not None and not isinstance(text, str):
                 raise CorpusError(f"第 {idx} 个片段 text 必须是字符串: {p}")
             if source is not None and not isinstance(source, str):
                 raise CorpusError(f"第 {idx} 个片段 source 必须是字符串: {p}")
+            if source_kind is not None and not isinstance(source_kind, str):
+                raise CorpusError(f"第 {idx} 个片段 source_kind 必须是字符串: {p}")
             if offset is not None and not isinstance(offset, int):
                 raise CorpusError(f"第 {idx} 个片段 offset 必须是整数: {p}")
         if not isinstance(labels_raw, list):
@@ -130,6 +133,7 @@ def load_episode_records(path: str | Path) -> list[EpisodeRecord]:
                     text=text,
                     source=source,
                     offset=offset,
+                    source_kind=source_kind,
                 )
             )
     return records
