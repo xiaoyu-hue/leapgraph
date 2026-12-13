@@ -15,16 +15,21 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from leapgraph.model import Graph, LeapGraphError, LearningParams
+from leapgraph.model import EpisodeRecord, Graph, LeapGraphError, LearningParams
 
-FORMAT_VERSION = "0.1"
+FORMAT_VERSION = "0.2"
 
 
 class VersionMismatchError(LeapGraphError):
     """图文件主版本与当前程序不兼容。"""
 
 
-def save_graph(graph: Graph, params: LearningParams, path: str | Path) -> None:
+def save_graph(
+    graph: Graph,
+    params: LearningParams,
+    path: str | Path,
+    records: tuple[EpisodeRecord, ...] = (),
+) -> None:
     """把图与学习参数保存为 JSON 文件。
 
     参数:
@@ -49,12 +54,24 @@ def save_graph(graph: Graph, params: LearningParams, path: str | Path) -> None:
             "min_weight": params.min_weight,
             "min_cooccurrence": params.min_cooccurrence,
         },
+        "episodes": [
+            {
+                "id": record.id,
+                "concepts": list(record.concepts),
+                "text": record.text,
+                "source": record.source,
+                "offset": record.offset,
+            }
+            for record in records
+        ],
     }
     p = Path(path)
     p.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
-def load_graph(path: str | Path) -> tuple[Graph, LearningParams]:
+def load_graph_with_evidence(
+    path: str | Path,
+) -> tuple[Graph, LearningParams, tuple[EpisodeRecord, ...]]:
     """从 JSON 文件加载图与学习参数。
 
     异常:
@@ -94,4 +111,26 @@ def load_graph(path: str | Path) -> tuple[Graph, LearningParams]:
         # v0.1 文件无此字段；其旧行为等价于不过滤（下限 1）
         min_cooccurrence=int(params_data.get("min_cooccurrence", 1)),
     )
+    records: list[EpisodeRecord] = []
+    for index, item in enumerate(data.get("episodes", [])):
+        if not isinstance(item, dict) or not isinstance(item.get("concepts"), list):
+            raise ValueError("图文件 episodes 结构错误")
+        concepts = tuple(str(concept) for concept in item["concepts"])
+        if not concepts:
+            continue
+        records.append(
+            EpisodeRecord(
+                id=int(item.get("id", index)),
+                concepts=concepts,
+                text=item.get("text"),
+                source=item.get("source"),
+                offset=item.get("offset"),
+            )
+        )
+    return graph, params, tuple(records)
+
+
+def load_graph(path: str | Path) -> tuple[Graph, LearningParams]:
+    """兼容旧接口：只返回图与学习参数，忽略证据片段。"""
+    graph, params, _records = load_graph_with_evidence(path)
     return graph, params

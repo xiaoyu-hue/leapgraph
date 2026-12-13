@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterable, Sequence
 
-from leapgraph.model import LeapGraphError
+from leapgraph.model import EpisodeRecord, LeapGraphError
 
 # 分词器契约：输入一段文本，产出 (词, 词性) 序列；无词性时词性为空串。
 Tokenizer = Callable[[str], Iterable[tuple[str, str]]]
@@ -259,22 +259,13 @@ def _windows(terms: Sequence[str], max_terms: int) -> list[list[str]]:
     return chunks
 
 
-def build_episodes(
+def build_episode_records(
     text: str,
     params: IngestParams | None = None,
     tokenizer: Tokenizer | None = None,
-) -> list[list[str]]:
-    """把纯文本转成概念片段列表。
-
-    参数:
-        text: 原始文本。
-        params: 摄入参数，缺省使用默认值。
-        tokenizer: 自定义分词器，缺省使用 jieba 词性分词。
-
-    返回:
-        list[list[str]]: 每个元素是一个片段内的概念序列（已去重、已过滤）。
-            少于两个概念的片段被丢弃——单个概念不产生任何共现。
-    """
+    source: str | None = None,
+) -> list[EpisodeRecord]:
+    """把纯文本转成带原文出处的概念片段记录。"""
     params = params or IngestParams()
     tokenize = tokenizer if tokenizer is not None else _make_jieba_tokenizer(params.userdict)
 
@@ -283,8 +274,12 @@ def build_episodes(
     if params.strip_appendix:
         text = strip_appendix(text)
 
-    episodes: list[list[str]] = []
+    records: list[EpisodeRecord] = []
+    search_from = 0
     for unit_text in split_units(text, params.unit):
+        offset = text.find(unit_text, search_from)
+        if offset >= 0:
+            search_from = offset + len(unit_text)
         seen: set[str] = set()
         terms: list[str] = []
         for word, flag in tokenize(unit_text):
@@ -298,12 +293,38 @@ def build_episodes(
 
         if len(terms) < 2:
             continue
-        if params.max_terms and len(terms) > params.max_terms:
-            episodes.extend(_windows(terms, params.max_terms))
-        else:
-            episodes.append(terms)
+        windows = (
+            _windows(terms, params.max_terms)
+            if params.max_terms and len(terms) > params.max_terms
+            else [terms]
+        )
+        for window in windows:
+            records.append(
+                EpisodeRecord(
+                    id=len(records),
+                    concepts=tuple(window),
+                    text=unit_text,
+                    source=source,
+                    offset=offset if offset >= 0 else None,
+                )
+            )
+    return records
 
-    return episodes
+
+def build_episodes(
+    text: str,
+    params: IngestParams | None = None,
+    tokenizer: Tokenizer | None = None,
+) -> list[list[str]]:
+    """把纯文本转成概念片段列表。
+
+    返回每个片段内的概念序列（已去重、已过滤）。少于两个概念的片段
+    被丢弃。需要原文出处时用 build_episode_records。
+    """
+    return [
+        list(record.concepts)
+        for record in build_episode_records(text, params, tokenizer)
+    ]
 
 
 def ingest_file(
@@ -322,3 +343,21 @@ def ingest_file(
     except UnicodeDecodeError as exc:
         raise IngestError(f"文本文件不是 UTF-8 编码: {p}") from exc
     return build_episodes(text, params, tokenizer)
+
+
+def ingest_file_records(
+    path: str | Path,
+    params: IngestParams | None = None,
+    tokenizer: Tokenizer | None = None,
+) -> list[EpisodeRecord]:
+    """读取 UTF-8 文本文件并转成带来源路径的片段记录。"""
+    p = Path(path)
+    if not p.exists():
+        raise IngestError(f"文本文件不存在: {p}")
+    try:
+        text = p.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise IngestError(f"读取文本文件失败: {p} — {exc}") from exc
+    except UnicodeDecodeError as exc:
+        raise IngestError(f"文本文件不是 UTF-8 编码: {p}") from exc
+    return build_episode_records(text, params, tokenizer, source=str(p))

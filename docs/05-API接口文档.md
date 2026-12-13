@@ -589,3 +589,15 @@ for step in result.steps:
 for cycle in lg.cycles(max_length=6):
     print(cycle)
 ```
+
+
+## 证据层 API（未发布）
+
+- `LeapGraph.from_text(text, params=None, ingest_params=None, tokenizer=None, source=None)`：摄入文本、学习语义图并保留片段出处。
+- `LeapGraph.from_records(records, params=None)`：从 `EpisodeRecord` 列表学习。
+- `LeapGraph.from_episodes(..., episode_texts=None, episode_sources=None, store_evidence=True)`：默认保留证据片段。
+- `related(seed, use_evidence=False, evidence_params=None)`：默认保持双路融合；开启后加入证据二部图第三路排名。
+- `related_evidence(seed, support_limit=3)`：返回 `EvidenceResult`，每项含概念、分数与支撑 `EpisodeRecord`。
+- `complete(cues, support_limit=3)`：多线索证据图 + Hopfield 补全。
+- `explain(seed, candidate, support_limit=3)`：返回同时包含两者的直接支撑片段。
+- CLI：`related --evidence/--show-support`、`complete -s 线索1 -s 线索2`、`explain -s 种子 -c 候选`。

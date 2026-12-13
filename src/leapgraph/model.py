@@ -204,6 +204,61 @@ class RelatedResult:
 
 
 @dataclass(frozen=True, slots=True)
+class EpisodeRecord:
+    """一个可溯源的经验片段。
+
+    concepts 是学习与证据索引使用的概念序列；text/source/offset 保留原文
+    出处。offset 是该片段在来源文本中的字符偏移，未知时为 None。
+    """
+
+    id: int
+    concepts: tuple[str, ...]
+    text: str | None = None
+    source: str | None = None
+    offset: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class EvidenceParams:
+    """证据层查询参数。
+
+    weight 是证据二部图排名进入 related() RRF 的权重，0.3 来自
+    2026-12-13 dev/test 消融。hopfield_weight 是多线索补全中
+    Hopfield 排名的融合权重。hub_penalty 默认 0：实测压制枢纽词会
+    显著降低共现真值 NDCG，因此只作显式可选的探索模式。
+    """
+
+    weight: float = 0.3
+    hopfield_weight: float = 0.3
+    hub_penalty: float = 0.0
+    damping: float = 0.96
+    tol: float = 1e-6
+
+
+@dataclass(frozen=True, slots=True)
+class EvidenceItem:
+    """一个带支撑片段的联想结果。"""
+
+    concept: str
+    score: float
+    support: tuple[EpisodeRecord, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class EvidenceResult:
+    """证据层查询结果；cues 为单线索或多线索。"""
+
+    cues: tuple[str, ...]
+    items: tuple[EvidenceItem, ...]
+    ranking: tuple[str, ...]
+    scores: dict[str, float]
+
+    def top(self, k: int = 10) -> tuple[EvidenceItem, ...]:
+        if k < 0:
+            raise ValueError(f"k 必须为非负整数，收到 {k}")
+        return self.items[:k]
+
+@dataclass(frozen=True, slots=True)
 class WalkStep:
     """游走中一步的可解释记录。
 

@@ -4,7 +4,7 @@
 
 ![Python](https://img.shields.io/badge/Python-3.11%20to%203.15-blue)
 ![版本](https://img.shields.io/badge/version-0.10.0-green)
-![测试](https://img.shields.io/badge/tests-278%20passed-brightgreen)
+![测试](https://img.shields.io/badge/tests-290%20passed-brightgreen)
 ![依赖](https://img.shields.io/badge/core%20deps-none-brightgreen)
 ![CI](https://github.com/xiaoyu-hue/leapgraph/actions/workflows/ci.yml/badge.svg)
 ![代码许可](https://img.shields.io/badge/code-PolyForm%20NC%201.0.0-orange)
@@ -64,7 +64,8 @@ leapgraph cycles -g graph.json --max-length 3
 - **带温度的跳跃**：按边权与温度采样下一步，默认避免立即回头，并对近期访问过的概念施加衰减惩罚，减少小范围反复打转。温度越低越接近确定性（近似"逻辑"），越高越随机（近似"跳跃"）。可用 `WalkParams(avoid_backtrack=False, repeat_penalty=0)` 恢复旧版纯温度采样。
 - **可解释的每一步**：游走记录每一步所有候选节点的采样概率与实际选择。
 - **全图相关度排序**：个性化 PageRank（PPR）扩散，给出全图每个节点的相关度与稳定排序；无随机源，同输入必同输出。
-- **相关概念查询**（`related()`）：单一路径——从种子跑全图扩散并按相关度排序，分数归一化、剔除种子，调用方不必判断策略。
+- **相关概念查询**（`related()`）：PPR 扩散排名与一阶 NPMI 排名融合；可选证据二部图第三路信号。
+- **证据层**（`related_evidence()` / `complete()` / `explain()`）：保留原始片段、来源与偏移，联想结果可回到支撑原文；多线索补全融合证据图与 Hopfield 模式补全。
 - **闭环检测**：枚举简单环（长度 ≥ 3，排除 A→B→A 的往返），规范化去重。
 - **可选的结构化联想**（`leapgraph.mind`，0.7.0 新增，0.8.0 起有命令行）：把发散、收敛、分层、闭环、类比、追问本质六种思维操作编排成可展开的思维网络，`leapgraph mind 概念` 一条命令跑完（详见[结构化联想](#结构化联想可选)）。
 - **核心零依赖**：默认安装只用 Python 标准库；`[fast]` 与 `[ingest]` 是可选加速/摄入层。
@@ -346,9 +347,9 @@ leapgraph/
 │   ├── service.py           # 应用层：LeapGraph 门面
 │   ├── cli.py               # 适配层：命令行
 │   └── py.typed             # PEP 561 类型标记
-├── tests/                   # 278 项单元测试（含 mind 的 47 项 mock 测试）
+├── tests/                   # 290 项单元测试（含 mind 的 47 项 mock 测试）
 ├── benchmark/               # 可复现基准与规模压测
-├── .github/workflows/       # CI：3 平台 × 5 版本 + 打包；Publish：tag 触发
+├── .github/workflows/       # CI：3 平台 × 5 版本 + 打包；Publish：Release 触发，PyPI Trusted Publishing
 ├── docs/                    # 项目文档
 ├── examples/                # 经验数据示例与端到端脚本
 ├── pyproject.toml           # 包元数据、依赖分层与构建配置
@@ -367,7 +368,7 @@ python -m pytest -q --cov=leapgraph --cov-report=term-missing # 覆盖率
 python -m mypy src/leapgraph                                  # 类型检查
 ```
 
-当前：271 项测试通过、7 项跳过（含 mind 扩展 47 项 mock 测试，不联网）。测试覆盖权重学习、温度效应、种子复现、环去重、数据清洗、序列化往返、版本校验、端到端流程、命令行退出码、全角归一、扩散收敛与双后端一致性、相关查询的归一化与排序、mind 算子的 JSON 字段校验、残缺重试、并发编排与缓存等。
+当前：290 项测试通过（安装可选依赖时）（含 mind 扩展 47 项 mock 测试，不联网）。测试覆盖权重学习、温度效应、种子复现、环去重、数据清洗、序列化往返、版本校验、端到端流程、命令行退出码、全角归一、扩散收敛与双后端一致性、相关查询的归一化与排序、mind 算子的 JSON 字段校验、残缺重试、并发编排与缓存等。
 
 ## 性能
 
@@ -426,3 +427,18 @@ python -m mypy src/leapgraph                                  # 类型检查
 - **文档**：[CC BY-NC 4.0](LICENSE-DOCS)——允许非商业范围内分享与演绎，须署名，禁止商业目的。
 
 第三方组件保留其原有开源许可证，不受上述许可约束；当前版本无第三方运行时依赖。版权署名：**xiaoyu-hue**。商业授权请联系版权所有者另行协商。
+
+### 证据层
+
+```python
+lg = LeapGraph.from_text(open("notes.txt", encoding="utf-8").read(), source="notes.txt")
+for item in lg.related_evidence("月色").top(5):
+    print(item.concept, item.score)
+    for record in item.support:
+        print(" ", record.source, record.text)
+
+print([item.concept for item in lg.complete(["月色", "中秋"]).top(5)])
+print(lg.explain("月色", "中秋"))
+```
+
+`related(use_evidence=True)` 只改变排序；`related_evidence()` 同时返回支撑片段。旧图文件没有证据片段时仍可加载和查询默认 `related()`，证据查询会明确报错。

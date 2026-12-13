@@ -32,7 +32,7 @@ from leapgraph import (
     __version__,
 )
 from leapgraph.core.walking import InvalidParameterError
-from leapgraph.io.ingest import ingest_file, load_stopwords
+from leapgraph.io.ingest import ingest_file_records, load_stopwords
 
 
 def _non_negative_int(raw: str) -> int:
@@ -144,6 +144,29 @@ def build_parser() -> argparse.ArgumentParser:
         "--tol", type=float, default=RelatedParams().tol,
         help="收敛阈值，须为正数，默认 1e-6",
     )
+    p_related.add_argument(
+        "--evidence", action="store_true",
+        help="启用证据二部图第三路信号",
+    )
+    p_related.add_argument(
+        "--show-support", action="store_true",
+        help="显示支撑片段；自动启用 --evidence",
+    )
+
+    p_complete = sub.add_parser("complete", help="多线索联想补全")
+    p_complete.add_argument("-g", "--graph", required=True, help="图 JSON 文件")
+    p_complete.add_argument(
+        "-s", "--seed", required=True, action="append",
+        help="线索概念，可重复指定多个",
+    )
+    p_complete.add_argument("-k", "--top", type=_non_negative_int, default=10, help="输出前 k 名")
+    p_complete.add_argument("--show-support", action="store_true", help="显示支撑片段")
+
+    p_explain = sub.add_parser("explain", help="查看两个概念的支撑片段")
+    p_explain.add_argument("-g", "--graph", required=True, help="图 JSON 文件")
+    p_explain.add_argument("-s", "--seed", required=True, help="种子概念")
+    p_explain.add_argument("-c", "--candidate", required=True, help="候选概念")
+    p_explain.add_argument("-k", "--top", type=_non_negative_int, default=3, help="最多显示片段数")
 
     sub.add_parser("demo", help="用内置数据跑通全流程")
 
@@ -201,7 +224,8 @@ def cmd_ingest(args: argparse.Namespace) -> int:
         userdict=args.userdict,
         strip_appendix=not args.keep_appendix,
     )
-    episodes = ingest_file(args.input, params)
+    records = ingest_file_records(args.input, params)
+    episodes = [list(record.concepts) for record in records]
     if not episodes:
         print(
             "未提取到任何片段：文本可能全是停用词，或每个单元的概念不足两个",
@@ -211,7 +235,15 @@ def cmd_ingest(args: argparse.Namespace) -> int:
 
     concepts = {word for episode in episodes for word in episode}
     payload = {
-        "episodes": episodes,
+        "episodes": [
+            {
+                "concepts": list(record.concepts),
+                "text": record.text,
+                "source": record.source,
+                "offset": record.offset,
+            }
+            for record in records
+        ],
         "meta": {
             "source": str(args.input),
             "unit": args.unit,
@@ -287,9 +319,29 @@ def cmd_demo(args: argparse.Namespace) -> int:
     return 0
 
 
+def _print_support(support) -> None:
+    for record in support:
+        label = record.source or f"片段 {record.id}"
+        text = record.text or "、".join(record.concepts)
+        print(f"      [{label}] {text}")
+
+
 def cmd_related(args: argparse.Namespace) -> int:
     lg = LeapGraph.load(args.graph)
-    result = lg.related(args.seed, RelatedParams(damping=args.damping, tol=args.tol))
+    params = RelatedParams(damping=args.damping, tol=args.tol)
+    if args.evidence or args.show_support:
+        evidence_result = lg.related_evidence(args.seed, params)
+        for rank, item in enumerate(evidence_result.top(args.top), 1):
+            print(f"{rank:>3}. {item.concept:<12} {item.score:.6f}")
+            if args.show_support:
+                _print_support(item.support)
+        print(
+            f"\n种子：{args.seed}；证据片段 {len(lg.records)} 个；"
+            f"候选 {len(evidence_result.ranking)} 个",
+            file=sys.stderr,
+        )
+        return 0
+    result = lg.related(args.seed, params)
     for rank, (node, score) in enumerate(result.top(args.top), 1):
         print(f"{rank:>3}. {node:<12} {score:.6f}")
     print(
@@ -297,6 +349,30 @@ def cmd_related(args: argparse.Namespace) -> int:
         f"候选 {len(result.ranking)} 个",
         file=sys.stderr,
     )
+    return 0
+
+
+def cmd_complete(args: argparse.Namespace) -> int:
+    lg = LeapGraph.load(args.graph)
+    result = lg.complete(args.seed)
+    for rank, item in enumerate(result.top(args.top), 1):
+        print(f"{rank:>3}. {item.concept:<12} {item.score:.6f}")
+        if args.show_support:
+            _print_support(item.support)
+    print(
+        f"\n线索：{'、'.join(args.seed)}；证据片段 {len(lg.records)} 个",
+        file=sys.stderr,
+    )
+    return 0
+
+
+def cmd_explain(args: argparse.Namespace) -> int:
+    lg = LeapGraph.load(args.graph)
+    support = lg.explain(args.seed, args.candidate, support_limit=args.top)
+    if not support:
+        print("没有同时包含两个概念的直接支撑片段")
+        return 0
+    _print_support(support)
     return 0
 
 
@@ -453,6 +529,8 @@ HANDLERS = {
     "cycles": cmd_cycles,
     "diffuse": cmd_diffuse,
     "related": cmd_related,
+    "complete": cmd_complete,
+    "explain": cmd_explain,
     "demo": cmd_demo,
     "ingest": cmd_ingest,
     "mind": cmd_mind,
