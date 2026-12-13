@@ -102,6 +102,13 @@ may might must shall
 """.split())
 
 
+QUALITY_STOPWORDS: frozenset[str] = frozenset("""
+是不是 说成 处处 时刻 全程 意思 方式 干嘛 只求 实际 不够 无法 不会
+学会 思考 告诫 犯错误 犯错 兄弟 恶心 不想 放弃 阻碍 干扰 制定 出发
+帮助 完整 创造 努力 正确 活跃 脏话 乘以 我心 不唐 贪多 virtue LED
+""".split())
+
+
 class IngestError(LeapGraphError):
     """文本摄入错误：文件不可读、片段策略非法、分词器缺失。"""
 
@@ -128,6 +135,8 @@ class IngestParams:
             但未知专名更容易被切碎；仅默认分词器使用。
         aliases: 别名到规范概念的映射，如 {"滑鼠": "鼠标"}。别名与规范名
             都会作为保护短语识别，概念层统一保存规范名，证据原文不变。
+        quality_filter: 是否启用概念质量过滤。开启后移除功能词、碎片词和
+            泛化动作词；保护词不受影响。小材料模式默认开启。
         protected_terms: 调用方显式声明、必须作为完整概念保留的短语。
             默认分词器会把它们加入 jieba 词典；自定义分词器下，摄入层会
             在片段中识别这些短语并合并其组成部分。库不内置个人词表，
@@ -143,6 +152,7 @@ class IngestParams:
     strip_appendix: bool = True
     normalize_script: str = "simplified"
     hmm: bool = True
+    quality_filter: bool = False
     protected_terms: frozenset[str] = field(default_factory=frozenset)
     aliases: Mapping[str, str] = field(default_factory=dict)
 
@@ -286,6 +296,9 @@ def _keep(word: str, flag: str, params: IngestParams) -> bool:
         return False
     if word in params.stopwords or word.casefold() in params.stopwords:
         return False
+    if params.quality_filter and word not in params.protected_terms:
+        if word in QUALITY_STOPWORDS or len(word) == 1:
+            return False
     if len(word) < params.min_length:
         return False
     if _NUMERIC.match(word):

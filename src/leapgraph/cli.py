@@ -264,6 +264,7 @@ def cmd_learn(args: argparse.Namespace) -> int:
             if args.max_neighbors is not None
             else base.max_neighbors_per_node
         ),
+        source_weights=base.source_weights,
     ))
     lg.save(args.output)
     print(f"学习完成：{len(lg.graph.nodes)} 个节点，{len(lg.graph.edges)} 条边 → {args.output}")

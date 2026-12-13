@@ -56,6 +56,7 @@ def save_graph(
             "min_weight": params.min_weight,
             "min_cooccurrence": params.min_cooccurrence,
             "max_neighbors_per_node": params.max_neighbors_per_node,
+            "source_weights": dict(params.source_weights),
         },
         "episodes": [
             {
@@ -120,6 +121,10 @@ def load_graph_with_evidence(
             if params_data.get("max_neighbors_per_node") is not None
             else None
         ),
+        source_weights={
+            str(kind): float(weight)
+            for kind, weight in params_data.get("source_weights", {}).items()
+        },
     )
     records: list[EpisodeRecord] = []
     for index, item in enumerate(data.get("episodes", [])):

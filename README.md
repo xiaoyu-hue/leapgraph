@@ -10,7 +10,7 @@ LeapGraph 是一个 Python 概念关联算法库。它从概念共现片段中�
 [![Code license](https://img.shields.io/badge/code-PolyForm%20Noncommercial%201.0.0-orange.svg)](LICENSE)
 [![Docs license](https://img.shields.io/badge/docs-CC%20BY--NC%204.0-orange.svg)](LICENSE-DOCS)
 
-当前版本：`0.13.0`。
+当前版本：`0.14.0`。
 
 ## 目录
 
@@ -80,7 +80,7 @@ leapgraph --version
 预期输出：
 
 ```text
-leapgraph 0.13.0
+leapgraph 0.14.0
 ```
 
 ## 快速开始
@@ -125,6 +125,7 @@ leapgraph learn -i episodes.json -o graph.json --profile small
 - 使用 jieba 分词和词性过滤；
 - 默认使用 OpenCC `t2s` 将分词输入转换为简体，证据原文保留原字形；
 - 支持停用词追加、自定义词典、完整概念保护和别名归一；
+- 小材料模式默认启用概念质量过滤，移除功能词、碎片词和泛化动作词；
 - 保留证据片段的原文、来源、字符偏移和来源类型；
 - 可关闭 jieba HMM 未知词识别以提高摄入速度，但未知专名更容易被切碎；
 - 对文末密集注释区进行保守剥离，普通文本不满足条件时不做处理。
@@ -133,7 +134,7 @@ leapgraph learn -i episodes.json -o graph.json --profile small
 
 - 以概念共现次数和 NPMI 计算无向边权；
 - 默认要求概念对至少共现两次才建边；
-- 小材料模式保留单次共现，并限制每个节点保留的边数；
+- 小材料模式保留单次共现，限制每个节点保留的边数，并按来源层加权统计；
 - `related()` 融合个性化 PageRank 排名与一阶 NPMI 排名；
 - `diffuse()` 返回全图相关度排序，支持单种子和多种子；
 - `walk()` 按边权、温度和访问记忆采样路径，并记录每一步的候选概率；
@@ -155,7 +156,7 @@ leapgraph learn -i episodes.json -o graph.json --profile small
 - 关系区分 `candidate`、`confirmed`、`rejected` 和 `pending` 状态；
 - 作者反馈可保存到图文件中；
 - `open_loops()` 检查原则缺少行动、风险缺少边界或行动、问题缺少行动或反馈、候选关系未确认等结构；
-- 作者的接受、拒绝和待验证反馈可以导入回图文件。
+- 作者的接受、拒绝和待验证反馈可以导入回图文件，并影响后续排序；自动预标注只能作为待验证权重导入。
 
 ### 可选的大模型扩展
 
@@ -397,8 +398,10 @@ leapgraph mind 边界感 --graph personal.json --apply-candidates
 
 - 段落切分；
 - 单片段最多 12 个概念；
+- 概念质量过滤；
 - `min_cooccurrence=1`；
-- 每节点最多保留 30 条边。
+- 每节点最多保留 30 条边；
+- 来源权重：笔记 1.0、调研 0.9、产品 0.65、清单 0.5、聊天 0.45。
 
 边稀疏化采用对称并集：一条边只要进入任一端点的前 K 名就保留，避免单向截断破坏无向图语义。
 
@@ -552,7 +555,7 @@ python -m twine check dist/*
 - 概率跳跃只能降低重复访问概率，不保证路径无重复。
 - 闭环表示图结构上的环，不自动表示逻辑闭环或因果闭环。
 - 证据片段只能证明概念在材料中共同出现，不能证明作者认可该关系。
-- 作者反馈目前用于记录和更新确认状态，尚未用于重新训练 `related()` 或 `walk()` 的排序参数。
+- 自动预标注和作者反馈会影响 `related()` 与 `walk()` 排序；自动预标注保持待验证状态，作者确认或拒绝优先。
 - `mind` 扩展依赖外部大模型，输出可能不完整、错误或与材料不一致；候选关系需要作者确认。
 - 当前没有人工语义相关性金标集。自动评测和外部自由联想评测不能替代真实用户任务验证。
 

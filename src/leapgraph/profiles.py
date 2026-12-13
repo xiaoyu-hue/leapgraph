@@ -55,11 +55,19 @@ def small_material_profile(
         ingest_params=IngestParams(
             unit="paragraph",
             max_terms=12,
+            quality_filter=True,
             protected_terms=frozenset(protected_terms),
         ),
         learning_params=LearningParams(
             min_cooccurrence=1,
             max_neighbors_per_node=30,
+            source_weights={
+                "notes": 1.0,
+                "research": 0.9,
+                "product": 0.65,
+                "list": 0.5,
+                "chat": 0.45,
+            },
         ),
         description="小规模个人材料；保留单次共现并做边稀疏化。",
     )

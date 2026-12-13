@@ -65,7 +65,7 @@ from leapgraph.thinking import (
     ThinkingState,
 )
 
-__version__ = "0.13.0"
+__version__ = "0.14.0"
 
 __all__ = [
     "ingest_file_records",

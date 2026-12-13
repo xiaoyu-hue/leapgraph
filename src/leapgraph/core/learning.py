@@ -29,6 +29,7 @@ from leapgraph.model import Graph, LearningParams
 def learn_weights(
     episodes: list[list[str]],
     params: LearningParams,
+    episode_weights: list[float] | None = None,
 ) -> Graph:
     """从经验片段学习概念间的关联权重，返回无向带权图。
 
@@ -45,17 +46,30 @@ def learn_weights(
         NPMI 归一化分母为 -log P(a,b)；当 P(a,b)=1 该值趋零，退化为使用 PMI。
     """
     # 步骤 1-2：统计边缘计数与共现计数
+    if episode_weights is not None and len(episode_weights) != len(episodes):
+        raise ValueError("episode_weights 长度必须与 episodes 一致")
+    if episode_weights is not None and any(
+        not math.isfinite(weight) or weight <= 0 for weight in episode_weights
+    ):
+        raise ValueError("episode_weights 必须全部为正数")
     concept_count: Counter[str] = Counter()
+    weighted_concept_count: dict[str, float] = {}
     cooc_count: Counter[tuple[str, str]] = Counter()
+    weighted_cooc_count: dict[tuple[str, str], float] = {}
     n_episodes = 0
+    total_weight = 0.0
 
-    for episode in episodes:
+    for index, episode in enumerate(episodes):
         # 同一片段内去重，避免重复标签夸大共现
         labels = list(dict.fromkeys(episode))
         if not labels:
             continue
         n_episodes += 1
+        weight = episode_weights[index] if episode_weights is not None else 1.0
+        total_weight += weight
         concept_count.update(labels)
+        for label in labels:
+            weighted_concept_count[label] = weighted_concept_count.get(label, 0.0) + weight
         # 无序对，按字典序规范化
         for i in range(len(labels)):
             for j in range(i + 1, len(labels)):
@@ -63,6 +77,7 @@ def learn_weights(
                 if a > b:
                     a, b = b, a
                 cooc_count[(a, b)] += 1
+                weighted_cooc_count[(a, b)] = weighted_cooc_count.get((a, b), 0.0) + weight
 
     if params.min_cooccurrence < 1:
         raise ValueError("min_cooccurrence 至少为 1")
@@ -77,16 +92,16 @@ def learn_weights(
         return graph
 
     smooth = 1.0 if params.smoothing else 0.0
-    denom = n_episodes + smooth
+    denom = total_weight + smooth
 
     # 边缘概率：按片段数归一（与联合概率同一空间）
-    p_a = {c: (cnt + smooth) / denom for c, cnt in concept_count.items()}
+    p_a = {c: (cnt + smooth) / denom for c, cnt in weighted_concept_count.items()}
 
     candidates: list[tuple[str, str, float, int]] = []
     for (a, b), cooc in cooc_count.items():
         if cooc < params.min_cooccurrence:
             continue
-        p_ab = (cooc + smooth) / denom
+        p_ab = (weighted_cooc_count[(a, b)] + smooth) / denom
         joint = p_a[a] * p_a[b]
         if joint <= 0:
             continue

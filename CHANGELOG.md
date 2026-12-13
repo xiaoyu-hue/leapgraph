@@ -4,7 +4,13 @@
 
 格式遵循 [Keep a Changelog 1.1.0](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循[语义化版本 2.0.0](https://semver.org/lang/zh-CN/spec/v2.0.0.html)。每条变更按类型归类：新增（Added）、变更（Changed）、修复（Fixed）、废弃（Deprecated）、移除（Removed）、安全（Security）。版本按时间倒序排列。
 
-## [Unreleased]
+## [0.14.0] - 2026-12-13
+
+### 新增
+
+- 反馈学习：关系标注增加权重，自动预标注可通过 `import_auto_labels()` 导入为待验证权重；相关、相似、意外但有用升权，无用降权，作者确认或拒绝优先于自动权重。`related()` 与 `walk()` 均使用反馈权重。
+- 概念质量过滤与来源权重：小材料模式默认启用 `quality_filter`，移除功能词、碎片词和泛化动作词；`LearningParams.source_weights` 按来源层加权统计，默认笔记 1.0、调研 0.9、产品 0.65、清单 0.5、聊天 0.45，图文件保存该参数。
+- 自动预标注工具：新增 `benchmark/auto_label_candidates.py`，根据候选词质量、核心概念、来源层、排名和证据完整性输出相关、相似、意外但有用、无用或待验证，并记录置信度与理由。自动标注只作预标注，不写成作者已确认判断。
 
 ### 变更
 

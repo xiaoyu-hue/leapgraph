@@ -89,6 +89,7 @@ class RelationAnnotation:
     status: ReviewStatus = ReviewStatus.CANDIDATE
     note: str | None = None
     evidence_ids: tuple[int, ...] = ()
+    weight: float = 1.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -162,7 +163,10 @@ class ThinkingState:
         status: ReviewStatus | str = ReviewStatus.CANDIDATE,
         note: str | None = None,
         evidence_ids: Iterable[int] = (),
+        weight: float = 1.0,
     ) -> RelationAnnotation:
+        if weight <= 0:
+            raise ValueError("关系权重必须为正数")
         relation_kind = RelationKind(kind)
         annotation = RelationAnnotation(
             source=source,
@@ -171,6 +175,7 @@ class ThinkingState:
             status=ReviewStatus(status),
             note=note,
             evidence_ids=tuple(evidence_ids),
+            weight=weight,
         )
         self.relations[(source, target, relation_kind)] = annotation
         return annotation
@@ -207,6 +212,20 @@ class ThinkingState:
             if target in {relation_target, f"{relation.source}->{relation.target}"}:
                 self.relations[key] = replace(relation, status=status)
         return record
+
+    def relation_weight(self, source: str, target: str) -> float:
+        """返回反馈学习后的关系权重；作者确认优先于自动预标注。"""
+        weights = []
+        for relation in self.relations.values():
+            if {relation.source, relation.target} != {source, target}:
+                continue
+            if relation.status == ReviewStatus.CONFIRMED:
+                weights.append(1.5)
+            elif relation.status == ReviewStatus.REJECTED:
+                weights.append(0.25)
+            else:
+                weights.append(relation.weight)
+        return max(weights) if weights else 1.0
 
     def role_of(self, concept: str) -> tuple[ConceptRole, ...]:
         annotation = self.concepts.get(concept)
@@ -298,6 +317,7 @@ class ThinkingState:
                     "status": item.status.value,
                     "note": item.note,
                     "evidence_ids": list(item.evidence_ids),
+                    "weight": item.weight,
                 }
                 for item in sorted(
                     self.relations.values(),
@@ -352,6 +372,7 @@ class ThinkingState:
                         if isinstance(evidence_ids, list)
                         else []
                     ),
+                    weight=float(item.get("weight", 1.0)),
                 )
 
         feedback_items = data.get("feedback", [])

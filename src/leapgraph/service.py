@@ -105,7 +105,13 @@ class LeapGraph:
                 for record in records
             )
         episodes = [list(record.concepts) for record in records]
-        graph = learn_weights(episodes, params)
+        weights = [
+            float(params.source_weights.get(record.source_kind or "", 1.0))
+            for record in records
+        ]
+        if any(weight <= 0 for weight in weights):
+            raise ValueError("source_weights 必须全部为正数")
+        graph = learn_weights(episodes, params, weights)
         return cls(graph, params, tuple(records))
 
     @classmethod
@@ -226,11 +232,23 @@ class LeapGraph:
         records = load_episode_records(path)
         return cls.from_records(records, params)
 
+    def _feedback_graph(self):
+        if not self.thinking.relations:
+            return self.graph
+        from leapgraph.model import Graph
+        graph = Graph()
+        for node in self.graph.nodes:
+            graph.add_node(node)
+        for edge in self.graph.to_edges():
+            weight = min(1.0, edge.weight * self.thinking.relation_weight(edge.source, edge.target))
+            graph.add_edge(edge.source, edge.target, weight, edge.cooccurrence)
+        return graph
+
     def walk(self, start: str, params: WalkParams | None = None) -> WalkResult:
-        """从起点执行带温度的随机游走。"""
+        """从起点执行带温度的随机游走；反馈权重会影响候选概率。"""
         params = params or WalkParams()
         self._require_node(start)
-        return random_walk(self.graph, start, params)
+        return random_walk(self._feedback_graph(), start, params)
 
     def cycles(self, max_length: int = 6) -> list[tuple[str, ...]]:
         """枚举图中的简单环。"""
@@ -262,13 +280,22 @@ class LeapGraph:
         """
         self._require_node(seed)
         if not use_evidence:
-            return related_nodes(self.graph, seed, params, backend)
-        result = self.related_evidence(seed, params, evidence_params, support_limit=0)
+            result = related_nodes(self._feedback_graph(), seed, params, backend)
+            scores = {
+                node: score * self.thinking.relation_weight(seed, node)
+                for node, score in result.scores.items()
+            }
+            if scores:
+                top = max(scores.values())
+                scores = {node: score / top for node, score in scores.items()}
+            ranking = tuple(sorted(scores, key=lambda n: (-scores[n], n)))
+            return RelatedResult(seed=seed, seed_degree=result.seed_degree, scores=scores, ranking=ranking)
+        evidence_result = self.related_evidence(seed, params, evidence_params, support_limit=0)
         return RelatedResult(
             seed=seed,
             seed_degree=len(self.graph.adjacency[seed]),
-            scores=result.scores,
-            ranking=result.ranking,
+            scores=evidence_result.scores,
+            ranking=evidence_result.ranking,
         )
 
     def related_evidence(
@@ -353,6 +380,7 @@ class LeapGraph:
         status: ReviewStatus | str = ReviewStatus.CANDIDATE,
         note: str | None = None,
         evidence_ids: Iterable[int] = (),
+        weight: float = 1.0,
     ) -> RelationAnnotation:
         """标注关系类型与确认状态；候选关系不自动成为作者判断。"""
         self._require_node(source)
@@ -364,6 +392,7 @@ class LeapGraph:
             status=status,
             note=note,
             evidence_ids=evidence_ids,
+            weight=weight,
         )
 
     def record_feedback(
@@ -472,6 +501,27 @@ class LeapGraph:
         ):
             raise ValueError("反馈文件格式错误：需要 feedback 数组")
         return self.import_feedback(items)
+
+    def import_auto_labels(self, items: Iterable[Mapping[str, object]]) -> int:
+        """导入自动预标注为待验证关系权重，不写成作者确认。"""
+        weights = {"相关": 1.5, "相似": 1.4, "意外但有用": 1.6, "待验证": 0.85, "无用": 0.25}
+        count = 0
+        for item in items:
+            seed = str(item.get("seed", "")).strip()
+            candidate = str(item.get("candidate", "")).strip()
+            label = str(item.get("auto_label") or item.get("label") or "").strip()
+            if label not in weights:
+                raise ValueError(f"未知自动标注标签: {label!r}")
+            self._require_node(seed)
+            self._require_node(candidate)
+            self.annotate_relation(
+                seed, candidate, RelationKind.RELATED,
+                status=ReviewStatus.PENDING,
+                note=f"auto_label={label}; confidence={item.get('confidence', '')}; {item.get('reasons', '')}",
+                weight=weights[label],
+            )
+            count += 1
+        return count
 
     def open_loops(self) -> tuple[OpenLoop, ...]:
         """检测原则无行动、风险无对策、问题无反馈等未闭合结构。"""

@@ -188,3 +188,11 @@ python3 benchmark/score.py heldout-labels.json   # 3. 计分
 每次评测的日期、代码版本、数据质量与分数记在 [`RESULTS.md`](RESULTS.md)。那里只追加不改写，每条都标明标注是人做的还是 AI 预标注的。
 
 读这份文件只需要先看一件事：这条记录的数据是不是人工复核过的。预标注的分数只能用来看方法之间的排名，不能当作算法效果的结论。
+
+## 自动预标注
+
+`auto_label_candidates.py` 对候选关联 CSV 做规则预标注，输出标签、置信度、理由和证据可信度。它用于减少人工初筛工作，不替代作者判断，也不把结果写成已确认关系。
+
+```bash
+python3 benchmark/auto_label_candidates.py candidates.csv -o candidates-auto.csv
+```

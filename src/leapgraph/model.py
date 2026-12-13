@@ -57,12 +57,16 @@ class LearningParams:
         max_neighbors_per_node: 每节点最多保留的边数；None 表示不限制。
             小材料模式用它抑制单次共现造成的边爆炸。保留规则为对称并集：
             一条边只要进入任一端点的前 K 名就保留，避免单向截断破坏无向语义。
+        source_weights: 按 EpisodeRecord.source_kind 设置的片段权重。
+            未列出的来源权重为 1；权重必须为正数。来源权重只影响概率统计，
+            边上的 cooccurrence 仍记录原始共现次数。
     """
 
     smoothing: bool = True
     min_weight: float = 0.0
     min_cooccurrence: int = 2
     max_neighbors_per_node: int | None = None
+    source_weights: Mapping[str, float] = field(default_factory=dict)
 
 
 @dataclass(slots=True)
