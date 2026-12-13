@@ -7,8 +7,8 @@
     "故事新编/序言"
   ],
   "episodes": 3595,
-  "nodes": 5175,
-  "edges": 26921,
+  "nodes": 5172,
+  "edges": 26924,
   "ingest_params": {
     "unit": "paragraph",
     "max_terms": 20,

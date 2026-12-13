@@ -73,18 +73,18 @@ def main() -> None:
     for key in keys:
         print(f"{key:<22}{row[key]}")
 
-    # 0.6.0 发布时记录的基准值，用于发现回归。
+    # 0.12 公共语料验证后记录的基准值，用于发现回归。
     expected = {
-        "nodes": 5175, "edges": 26921, "deg_median": 4, "note_pollution": 0.006,
+        "nodes": 5172, "edges": 26924, "deg_median": 4, "note_pollution": 0.006,
         "proper_coverage": "78/90", "leaf_rate": 0.13,
     }
     drift = {k: {"expected": v, "actual": row[k]} for k, v in expected.items() if row[k] != v}
     if drift:
-        print("\n警告：以下指标与 0.6.0 基准不一致（建图行为可能已回归）：")
+        print("\n警告：以下指标与 0.12 基准不一致（建图行为可能已回归）：")
         for key, pair in drift.items():
             print(f"  {key}: 期望 {pair['expected']} · 实际 {pair['actual']}")
         sys.exit(2)
-    print("\n与 0.6.0 基准一致。")
+    print("\n与 0.12 基准一致。")
 
 
 if __name__ == "__main__":

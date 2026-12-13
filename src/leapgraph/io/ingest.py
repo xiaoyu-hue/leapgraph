@@ -89,6 +89,16 @@ DEFAULT_STOPWORDS: frozenset[str] = frozenset("""
 一 二 三 四 五 六 七 八 九 十 百 千 万 亿 两 几 个 些 点 种 次
 一个 一些 一样 一起 一定 一般 一切 其他 其它 每个 所有 全部 任何 某些
 年 月 日 天 小时 分钟 秒 左右 以上 以下 之间 之中 其中 等等 等
+於 于 會 們 這 那 個 為 为 為了 與 對於 關於 通過 由於 讓 給 跟 按照 根據
+隨著 作為 成為 還 總 總是 沒 沒有 別 特別 比較 也許 或許 應該 必須 能夠
+願意 說 講 覺得 認為 裡 內 進 開 來 時 後 見 聽 無 乃 曰 也 矣 焉 乎 哉
+the of and to in is are was were be been being for on with as by at from or an
+a this that these those it its we our you your they their he she his her i me
+my not no yes if then than so such into over under between through during
+before after above below up down out off again further once here there when
+where why how all any both each few more most other some only own same too
+very can will just should now do does did done have has had having would could
+may might must shall
 """.split())
 
 
@@ -110,6 +120,12 @@ class IngestParams:
         strip_appendix: 是否剥离文末注释区，默认开启。对注疏本、校注本必要；
             对普通文本是无操作（检测不到密集注释区即原样返回）。
             关闭后注释里的书名、篇名会作为普通词参与共现。
+        normalize_script: ``simplified``（默认）在分词前用 OpenCC t2s 把繁体
+            转为简体，使「汤姆/湯姆」等简繁同词合并为同一概念；证据原文不改。
+            ``none`` 保留原字形。默认模式需要 ``leapgraph[ingest]`` 中的
+            opencc-py；自定义词典应使用简体词形。
+        hmm: 是否启用 jieba HMM 未知词识别，默认开启。关闭后摄入显著更快，
+            但未知专名更容易被切碎；仅默认分词器使用。
     """
 
     unit: str = "sentence"
@@ -119,6 +135,8 @@ class IngestParams:
     stopwords: frozenset[str] = field(default=DEFAULT_STOPWORDS)
     userdict: str | None = None
     strip_appendix: bool = True
+    normalize_script: str = "simplified"
+    hmm: bool = True
 
 
 def load_stopwords(path: str | Path) -> frozenset[str]:
@@ -207,7 +225,27 @@ def split_units(text: str, unit: str = "sentence") -> list[str]:
     return [p.strip() for p in parts if p.strip()]
 
 
-def _make_jieba_tokenizer(userdict: str | None = None) -> Tokenizer:
+_SCRIPT_CONVERTER: Callable[[str], str] | None = None
+
+
+def _convert_to_simplified(text: str) -> str:
+    """用 OpenCC t2s 转简体；转换器进程内缓存，延迟导入保持核心零依赖。"""
+    global _SCRIPT_CONVERTER
+    if _SCRIPT_CONVERTER is None:
+        try:
+            import opencc
+        except ImportError as exc:
+            raise IngestError(
+                "简繁归一需要 opencc-py，请先安装：pip install 'leapgraph[ingest]'；"
+                "或设置 IngestParams(normalize_script='none')"
+            ) from exc
+        _SCRIPT_CONVERTER = opencc.OpenCC("t2s").convert
+    return _SCRIPT_CONVERTER(text)
+
+
+def _make_jieba_tokenizer(
+    userdict: str | None = None, *, hmm: bool = True
+) -> Tokenizer:
     """构造 jieba 词性分词器。延迟导入，保持核心库零依赖。"""
     try:
         import jieba
@@ -223,7 +261,7 @@ def _make_jieba_tokenizer(userdict: str | None = None) -> Tokenizer:
         jieba.load_userdict(userdict)
 
     def tokenize(text: str) -> Iterable[tuple[str, str]]:
-        return [(word, flag) for word, flag in pseg.cut(text)]
+        return [(word, flag) for word, flag in pseg.cut(text, HMM=hmm)]
 
     return tokenize
 
@@ -232,7 +270,7 @@ def _keep(word: str, flag: str, params: IngestParams) -> bool:
     """判定一个词是否保留为概念。"""
     if not word.strip():
         return False
-    if word in params.stopwords:
+    if word in params.stopwords or word.casefold() in params.stopwords:
         return False
     if len(word) < params.min_length:
         return False
@@ -267,7 +305,16 @@ def build_episode_records(
 ) -> list[EpisodeRecord]:
     """把纯文本转成带原文出处的概念片段记录。"""
     params = params or IngestParams()
-    tokenize = tokenizer if tokenizer is not None else _make_jieba_tokenizer(params.userdict)
+    if params.normalize_script not in {"simplified", "none"}:
+        raise IngestError(
+            f"未知的简繁归一模式: {params.normalize_script}"
+            "（可选 simplified / none）"
+        )
+    tokenize = (
+        tokenizer
+        if tokenizer is not None
+        else _make_jieba_tokenizer(params.userdict, hmm=params.hmm)
+    )
 
     # 先归一再切分：全角字母若留到分词阶段，会被拆成单字符 token 并遭词性过滤。
     text = normalize_fullwidth(text)
@@ -282,7 +329,13 @@ def build_episode_records(
             search_from = offset + len(unit_text)
         seen: set[str] = set()
         terms: list[str] = []
-        for word, flag in tokenize(unit_text):
+        # 只转换分词输入：概念统一为简体，EpisodeRecord.text 保留原文出处。
+        tokenize_text = (
+            _convert_to_simplified(unit_text)
+            if params.normalize_script == "simplified"
+            else unit_text
+        )
+        for word, flag in tokenize(tokenize_text):
             cleaned = word.strip()
             if not cleaned or cleaned in seen:
                 continue

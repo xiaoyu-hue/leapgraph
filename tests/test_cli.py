@@ -159,6 +159,20 @@ class TestIngest:
         assert "月亮" in flat
         assert payload["meta"]["episode_count"] == len(payload["episodes"])
 
+    def test_ingest_normalizes_traditional_and_no_hmm(self, tmp_path):
+        pytest.importorskip("jieba")
+        pytest.importorskip("opencc")
+        src = tmp_path / "a.txt"
+        src.write_text("湯姆喜歡氣候變化。汤姆喜欢气候变化。", encoding="utf-8")
+        out = tmp_path / "ep.json"
+        assert main(["ingest", "-i", str(src), "-o", str(out), "--no-hmm"]) == 0
+        payload = json.loads(out.read_text(encoding="utf-8"))
+        flat = [w for e in payload["episodes"] for w in e["concepts"]]
+        assert "汤姆" in flat
+        assert "湯姆" not in flat
+        assert payload["meta"]["normalize_script"] == "simplified"
+        assert payload["meta"]["hmm"] is False
+
     def test_ingest_output_feeds_learn(self, tmp_path, capsys):
         pytest.importorskip("jieba")
         src = tmp_path / "a.txt"

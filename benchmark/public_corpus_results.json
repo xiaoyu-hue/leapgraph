@@ -1,0 +1,2389 @@
+{
+  "snapshot_date": "2026-12-13",
+  "protocol": {
+    "ingest_unit": "paragraph",
+    "max_terms": 20,
+    "heldout": "偶数片段训练，奇数片段留出；留出共现 >=2 为自动真值",
+    "note": "自动真值衡量共现找回，不等于人工语义相关性；原始文本不入库。"
+  },
+  "domains": [
+    {
+      "domain": "encyclopedia",
+      "documents": [
+        {
+          "id": "wiki-ai",
+          "title": "人工智能",
+          "chars": 16797,
+          "episodes": 224,
+          "unique_concepts": 1644,
+          "license": "CC-BY-SA-4.0",
+          "source_url": "https://zh.wikipedia.org/w/index.php?title=%E4%BA%BA%E5%B7%A5%E6%99%BA%E8%83%BD&oldid=95855063"
+        },
+        {
+          "id": "wiki-climate",
+          "title": "氣候變化",
+          "chars": 19670,
+          "episodes": 276,
+          "unique_concepts": 1575,
+          "license": "CC-BY-SA-4.0",
+          "source_url": "https://zh.wikipedia.org/w/index.php?title=%E6%B0%A3%E5%80%99%E8%AE%8A%E5%8C%96&oldid=95232796"
+        },
+        {
+          "id": "wiki-quantum",
+          "title": "量子计算机",
+          "chars": 6082,
+          "episodes": 66,
+          "unique_concepts": 745,
+          "license": "CC-BY-SA-4.0",
+          "source_url": "https://zh.wikipedia.org/w/index.php?title=%E9%87%8F%E5%AD%90%E8%AE%A1%E7%AE%97%E6%9C%BA&oldid=95987788"
+        },
+        {
+          "id": "wiki-space",
+          "title": "中国航天",
+          "chars": 28495,
+          "episodes": 310,
+          "unique_concepts": 1936,
+          "license": "CC-BY-SA-4.0",
+          "source_url": "https://zh.wikipedia.org/w/index.php?title=%E4%B8%AD%E5%9B%BD%E8%88%AA%E5%A4%A9&oldid=95833290"
+        }
+      ],
+      "chars": 71044,
+      "build_seconds": 2.5707178499999372,
+      "eval_seconds": 2.121671163999963,
+      "concepts": {
+        "episodes": 876,
+        "concept_mentions": 15321,
+        "unique_concepts": 4556,
+        "avg_concepts_per_episode": 17.48972602739726,
+        "single_char_ratio": 0.0704914822792246,
+        "latin_ratio": 0.02858821225768553,
+        "top_concepts": [
+          {
+            "concept": "人类",
+            "count": 56
+          },
+          {
+            "concept": "全球",
+            "count": 53
+          },
+          {
+            "concept": "包括",
+            "count": 52
+          },
+          {
+            "concept": "实现",
+            "count": 51
+          },
+          {
+            "concept": "研究",
+            "count": 49
+          },
+          {
+            "concept": "能力",
+            "count": 46
+          },
+          {
+            "concept": "影响",
+            "count": 45
+          },
+          {
+            "concept": "中国",
+            "count": 45
+          },
+          {
+            "concept": "增加",
+            "count": 41
+          },
+          {
+            "concept": "航天",
+            "count": 41
+          },
+          {
+            "concept": "使用",
+            "count": 40
+          },
+          {
+            "concept": "任务",
+            "count": 39
+          },
+          {
+            "concept": "时",
+            "count": 39
+          },
+          {
+            "concept": "技术",
+            "count": 39
+          },
+          {
+            "concept": "世界",
+            "count": 39
+          }
+        ]
+      },
+      "graph": {
+        "nodes": 2345,
+        "edges": 13447,
+        "degree_median": 4,
+        "degree_p90": 26.0,
+        "degree_max": 168,
+        "leaf_ratio": 0.0511727078891258,
+        "top_hubs": [
+          {
+            "concept": "实现",
+            "degree": 168
+          },
+          {
+            "concept": "人类",
+            "degree": 157
+          },
+          {
+            "concept": "包括",
+            "degree": 147
+          },
+          {
+            "concept": "全球",
+            "degree": 142
+          },
+          {
+            "concept": "影响",
+            "degree": 141
+          },
+          {
+            "concept": "增加",
+            "degree": 138
+          },
+          {
+            "concept": "研究",
+            "degree": 134
+          },
+          {
+            "concept": "气候变化",
+            "degree": 133
+          },
+          {
+            "concept": "能力",
+            "degree": 131
+          },
+          {
+            "concept": "中国",
+            "degree": 125
+          },
+          {
+            "concept": "成功",
+            "degree": 124
+          },
+          {
+            "concept": "地球",
+            "degree": 122
+          },
+          {
+            "concept": "国家",
+            "degree": 121
+          },
+          {
+            "concept": "气候",
+            "degree": 117
+          },
+          {
+            "concept": "进入",
+            "degree": 114
+          }
+        ]
+      },
+      "heldout": {
+        "seeds": 80,
+        "p_at_10": 0.19625,
+        "mrr": 0.4008333333333333,
+        "hub_at_10": 0.2275,
+        "evidence_support_at_10": 0.83875,
+        "examples": [
+          {
+            "seed": "人为",
+            "degree": 1,
+            "related": [
+              "全球",
+              "影响",
+              "气候变化",
+              "气候",
+              "暖",
+              "化",
+              "气体",
+              "温室",
+              "排放",
+              "增加"
+            ],
+            "evidence_related": [
+              "全球",
+              "影响",
+              "气候变化",
+              "气候",
+              "化",
+              "暖",
+              "研究",
+              "人类",
+              "增加",
+              "气体"
+            ]
+          },
+          {
+            "seed": "前往",
+            "degree": 1,
+            "related": [
+              "近地",
+              "主带",
+              "彗星",
+              "AGI",
+              "AI",
+              "C",
+              "CO2",
+              "DeepMind",
+              "F",
+              "GOFAI"
+            ],
+            "evidence_related": [
+              "近地",
+              "主带",
+              "彗星",
+              "AI",
+              "AGI",
+              "CO2",
+              "C",
+              "DeepMind",
+              "世界",
+              "F"
+            ]
+          },
+          {
+            "seed": "复杂",
+            "degree": 1,
+            "related": [
+              "简单",
+              "感知",
+              "人类",
+              "环境",
+              "如",
+              "影响",
+              "气候变化",
+              "问题",
+              "能力",
+              "研究"
+            ],
+            "evidence_related": [
+              "简单",
+              "人类",
+              "如",
+              "问题",
+              "影响",
+              "环境",
+              "感知",
+              "研究",
+              "包括",
+              "气候变化"
+            ]
+          },
+          {
+            "seed": "推进剂",
+            "degree": 1,
+            "related": [
+              "偏二甲肼",
+              "AGI",
+              "AI",
+              "C",
+              "CO2",
+              "DeepMind",
+              "F",
+              "GOFAI",
+              "Google",
+              "IPCC"
+            ],
+            "evidence_related": [
+              "偏二甲肼",
+              "AI",
+              "CO2",
+              "AGI",
+              "C",
+              "世纪",
+              "上升",
+              "DeepMind",
+              "F",
+              "IPCC"
+            ]
+          },
+          {
+            "seed": "智慧",
+            "degree": 1,
+            "related": [
+              "统计学",
+              "学科",
+              "合作",
+              "可验证",
+              "部分",
+              "坚持",
+              "取代",
+              "即",
+              "研究者",
+              "指出"
+            ],
+            "evidence_related": [
+              "统计学",
+              "学科",
+              "部分",
+              "即",
+              "AI",
+              "取代",
+              "人类",
+              "研究",
+              "合作",
+              "达成"
+            ]
+          },
+          {
+            "seed": "独立",
+            "degree": 1,
+            "related": [
+              "轨道",
+              "运载火箭",
+              "发射",
+              "任务",
+              "进入",
+              "中国",
+              "发射场",
+              "地球",
+              "工程",
+              "探测"
+            ],
+            "evidence_related": [
+              "轨道",
+              "运载火箭",
+              "任务",
+              "发射",
+              "发射场",
+              "进入",
+              "完成",
+              "中国",
+              "影响",
+              "工程"
+            ]
+          },
+          {
+            "seed": "能否",
+            "degree": 1,
+            "related": [
+              "研究",
+              "影响",
+              "气候变化",
+              "问题",
+              "人类",
+              "领域",
+              "人工智能",
+              "工程",
+              "轨道",
+              "全球"
+            ],
+            "evidence_related": [
+              "研究",
+              "人类",
+              "领域",
+              "影响",
+              "问题",
+              "气候变化",
+              "人工智能",
+              "全球",
+              "工程",
+              "能力"
+            ]
+          },
+          {
+            "seed": "通信卫星",
+            "degree": 1,
+            "related": [
+              "研制",
+              "中国",
+              "工程",
+              "发射",
+              "进入",
+              "飞行",
+              "轨道",
+              "实现",
+              "液氧",
+              "采用"
+            ],
+            "evidence_related": [
+              "研制",
+              "中国",
+              "工程",
+              "发射",
+              "进入",
+              "采用",
+              "正式",
+              "实现",
+              "轨道",
+              "飞行"
+            ]
+          }
+        ]
+      },
+      "walk": {
+        "seeds": 40,
+        "repeat_ratio": 0.0880952380952381,
+        "backtrack_ratio": 0.005263157894736842,
+        "unique_ratio": 0.9119047619047619
+      }
+    },
+    {
+      "domain": "literature_history",
+      "documents": [
+        {
+          "id": "source-hongloumeng",
+          "title": "紅樓夢/第001回",
+          "chars": 7349,
+          "episodes": 118,
+          "unique_concepts": 1410,
+          "license": "CC-BY-SA-4.0; underlying work public domain",
+          "source_url": "https://zh.wikisource.org/w/index.php?title=%E7%B4%85%E6%A8%93%E5%A4%A2/%E7%AC%AC001%E5%9B%9E&oldid=2703826"
+        },
+        {
+          "id": "source-xiyouji",
+          "title": "西遊記/第001回",
+          "chars": 7005,
+          "episodes": 124,
+          "unique_concepts": 1431,
+          "license": "CC-BY-SA-4.0; underlying work public domain",
+          "source_url": "https://zh.wikisource.org/w/index.php?title=%E8%A5%BF%E9%81%8A%E8%A8%98/%E7%AC%AC001%E5%9B%9E&oldid=2562136"
+        },
+        {
+          "id": "source-sanguo",
+          "title": "三國演義/第001回",
+          "chars": 4728,
+          "episodes": 82,
+          "unique_concepts": 1075,
+          "license": "CC-BY-SA-4.0; underlying work public domain",
+          "source_url": "https://zh.wikisource.org/w/index.php?title=%E4%B8%89%E5%9C%8B%E6%BC%94%E7%BE%A9/%E7%AC%AC001%E5%9B%9E&oldid=2583915"
+        },
+        {
+          "id": "source-shiji",
+          "title": "史記 (維基文庫點校本)/卷007",
+          "chars": 11207,
+          "episodes": 119,
+          "unique_concepts": 1735,
+          "license": "CC-BY-SA-4.0; underlying work public domain",
+          "source_url": "https://zh.wikisource.org/w/index.php?oldid=14097046"
+        }
+      ],
+      "chars": 30289,
+      "build_seconds": 2.626576702999955,
+      "eval_seconds": 0.2601407409999865,
+      "concepts": {
+        "episodes": 443,
+        "concept_mentions": 8584,
+        "unique_concepts": 5006,
+        "avg_concepts_per_episode": 19.376975169300227,
+        "single_char_ratio": 0.29217148182665426,
+        "latin_ratio": 0.0,
+        "top_concepts": [
+          {
+            "concept": "见",
+            "count": 28
+          },
+          {
+            "concept": "时",
+            "count": 25
+          },
+          {
+            "concept": "听",
+            "count": 23
+          },
+          {
+            "concept": "大",
+            "count": 20
+          },
+          {
+            "concept": "人",
+            "count": 20
+          },
+          {
+            "concept": "好",
+            "count": 20
+          },
+          {
+            "concept": "无",
+            "count": 20
+          },
+          {
+            "concept": "笑",
+            "count": 17
+          },
+          {
+            "concept": "处",
+            "count": 15
+          },
+          {
+            "concept": "即",
+            "count": 14
+          },
+          {
+            "concept": "可",
+            "count": 14
+          },
+          {
+            "concept": "高",
+            "count": 13
+          },
+          {
+            "concept": "字",
+            "count": 13
+          },
+          {
+            "concept": "拜",
+            "count": 13
+          },
+          {
+            "concept": "走",
+            "count": 12
+          }
+        ]
+      },
+      "graph": {
+        "nodes": 1893,
+        "edges": 4420,
+        "degree_median": 4,
+        "degree_p90": 6.0,
+        "degree_max": 46,
+        "leaf_ratio": 0.0306391970417327,
+        "top_hubs": [
+          {
+            "concept": "见",
+            "degree": 46
+          },
+          {
+            "concept": "时",
+            "degree": 43
+          },
+          {
+            "concept": "听",
+            "degree": 41
+          },
+          {
+            "concept": "笑",
+            "degree": 35
+          },
+          {
+            "concept": "人",
+            "degree": 29
+          },
+          {
+            "concept": "大",
+            "degree": 29
+          },
+          {
+            "concept": "好",
+            "degree": 28
+          },
+          {
+            "concept": "无",
+            "degree": 28
+          },
+          {
+            "concept": "处",
+            "degree": 27
+          },
+          {
+            "concept": "即",
+            "degree": 26
+          },
+          {
+            "concept": "拜",
+            "degree": 25
+          },
+          {
+            "concept": "仙",
+            "degree": 23
+          },
+          {
+            "concept": "可",
+            "degree": 23
+          },
+          {
+            "concept": "字",
+            "degree": 23
+          },
+          {
+            "concept": "弟子",
+            "degree": 21
+          }
+        ]
+      },
+      "heldout": {
+        "seeds": 23,
+        "p_at_10": 0.11739130434782609,
+        "mrr": 0.4797101449275362,
+        "hub_at_10": 0.06956521739130435,
+        "evidence_support_at_10": 0.6043478260869565,
+        "examples": [
+          {
+            "seed": "众",
+            "degree": 1,
+            "related": [
+              "玄德",
+              "上前",
+              "东胜",
+              "丢",
+              "乡",
+              "书",
+              "事",
+              "二人",
+              "人",
+              "今日"
+            ],
+            "evidence_related": [
+              "玄德",
+              "上前",
+              "人",
+              "二人",
+              "丢",
+              "事",
+              "书",
+              "东胜",
+              "仙",
+              "乡"
+            ]
+          },
+          {
+            "seed": "字",
+            "degree": 1,
+            "related": [
+              "人",
+              "弟子",
+              "叫",
+              "猴王",
+              "高",
+              "答礼",
+              "上前",
+              "丢",
+              "隐",
+              "姓"
+            ],
+            "evidence_related": [
+              "人",
+              "弟子",
+              "叫",
+              "猴王",
+              "高",
+              "姓",
+              "丢",
+              "答礼",
+              "上前",
+              "见"
+            ]
+          },
+          {
+            "seed": "明白",
+            "degree": 1,
+            "related": [
+              "乡",
+              "上前",
+              "东胜",
+              "丢",
+              "书",
+              "事",
+              "二人",
+              "人",
+              "今日",
+              "仙"
+            ],
+            "evidence_related": [
+              "乡",
+              "东胜",
+              "上前",
+              "人",
+              "丢",
+              "仙",
+              "事",
+              "二人",
+              "今日",
+              "书"
+            ]
+          },
+          {
+            "seed": "水",
+            "degree": 1,
+            "related": [
+              "好",
+              "时",
+              "日日",
+              "听",
+              "观看",
+              "见",
+              "士隐",
+              "新",
+              "言语",
+              "笑"
+            ],
+            "evidence_related": [
+              "好",
+              "时",
+              "见",
+              "听",
+              "观看",
+              "日日",
+              "即",
+              "新",
+              "笑",
+              "寻"
+            ]
+          },
+          {
+            "seed": "瞑目",
+            "degree": 1,
+            "related": [
+              "蹲身",
+              "上前",
+              "东胜",
+              "丢",
+              "乡",
+              "书",
+              "事",
+              "二人",
+              "人",
+              "今日"
+            ],
+            "evidence_related": [
+              "蹲身",
+              "东胜",
+              "今日",
+              "乡",
+              "人",
+              "上前",
+              "丢",
+              "事",
+              "二人",
+              "书"
+            ]
+          },
+          {
+            "seed": "石",
+            "degree": 1,
+            "related": [
+              "山",
+              "方寸",
+              "灵台",
+              "上前",
+              "东胜",
+              "丢",
+              "乡",
+              "书",
+              "事",
+              "二人"
+            ],
+            "evidence_related": [
+              "山",
+              "方寸",
+              "灵台",
+              "上前",
+              "人",
+              "东胜",
+              "丢",
+              "事",
+              "仙",
+              "乡"
+            ]
+          },
+          {
+            "seed": "蹲身",
+            "degree": 1,
+            "related": [
+              "瞑目",
+              "上前",
+              "东胜",
+              "丢",
+              "乡",
+              "书",
+              "事",
+              "二人",
+              "人",
+              "今日"
+            ],
+            "evidence_related": [
+              "瞑目",
+              "东胜",
+              "今日",
+              "乡",
+              "人",
+              "上前",
+              "丢",
+              "事",
+              "二人",
+              "书"
+            ]
+          },
+          {
+            "seed": "道人",
+            "degree": 1,
+            "related": [
+              "说道",
+              "上前",
+              "东胜",
+              "丢",
+              "乡",
+              "书",
+              "事",
+              "二人",
+              "人",
+              "今日"
+            ],
+            "evidence_related": [
+              "说道",
+              "书",
+              "上前",
+              "二人",
+              "事",
+              "人",
+              "东胜",
+              "丢",
+              "乡",
+              "倒"
+            ]
+          }
+        ]
+      },
+      "walk": {
+        "seeds": 40,
+        "repeat_ratio": 0.41785714285714287,
+        "backtrack_ratio": 0.010526315789473684,
+        "unique_ratio": 0.5821428571428571
+      }
+    },
+    {
+      "domain": "technical_docs",
+      "documents": [
+        {
+          "id": "mdn-javascript",
+          "title": "MDN JavaScript 介绍",
+          "chars": 4227,
+          "episodes": 60,
+          "unique_concepts": 357,
+          "license": "CC-BY-SA-2.5-or-later; code examples CC0",
+          "source_url": "https://github.com/mdn/translated-content/blob/33b5dda2ea4b81e3ca0b82862d9d3f98761e3b77/files/zh-cn/web/javascript/guide/introduction/index.md"
+        },
+        {
+          "id": "mdn-fetch",
+          "title": "MDN 使用 Fetch",
+          "chars": 4213,
+          "episodes": 71,
+          "unique_concepts": 318,
+          "license": "CC-BY-SA-2.5-or-later; code examples CC0",
+          "source_url": "https://github.com/mdn/translated-content/blob/33b5dda2ea4b81e3ca0b82862d9d3f98761e3b77/files/zh-cn/web/api/fetch_api/using_fetch/index.md"
+        },
+        {
+          "id": "vue-introduction",
+          "title": "Vue 简介",
+          "chars": 3264,
+          "episodes": 59,
+          "unique_concepts": 325,
+          "license": "CC-BY-4.0",
+          "source_url": "https://github.com/vuejs-translations/docs-zh-cn/blob/bde5cf17d6a8f6b05af91a14d4f1834e82446d89/src/guide/introduction.md"
+        },
+        {
+          "id": "vue-reactivity",
+          "title": "Vue 响应式基础",
+          "chars": 4954,
+          "episodes": 87,
+          "unique_concepts": 314,
+          "license": "CC-BY-4.0",
+          "source_url": "https://github.com/vuejs-translations/docs-zh-cn/blob/bde5cf17d6a8f6b05af91a14d4f1834e82446d89/src/guide/essentials/reactivity-fundamentals.md"
+        }
+      ],
+      "chars": 16658,
+      "build_seconds": 0.24329290199989373,
+      "eval_seconds": 0.642791433000184,
+      "concepts": {
+        "episodes": 277,
+        "concept_mentions": 2923,
+        "unique_concepts": 946,
+        "avg_concepts_per_episode": 10.552346570397113,
+        "single_char_ratio": 0.058159425248032845,
+        "latin_ratio": 0.19603147451248717,
+        "top_concepts": [
+          {
+            "concept": "使用",
+            "count": 53
+          },
+          {
+            "concept": "对象",
+            "count": 50
+          },
+          {
+            "concept": "JavaScript",
+            "count": 45
+          },
+          {
+            "concept": "响应",
+            "count": 44
+          },
+          {
+            "concept": "Vue",
+            "count": 36
+          },
+          {
+            "concept": "时",
+            "count": 30
+          },
+          {
+            "concept": "方法",
+            "count": 29
+          },
+          {
+            "concept": "API",
+            "count": 28
+          },
+          {
+            "concept": "属性",
+            "count": 27
+          },
+          {
+            "concept": "组件",
+            "count": 27
+          },
+          {
+            "concept": "ref",
+            "count": 25
+          },
+          {
+            "concept": "状态",
+            "count": 20
+          },
+          {
+            "concept": "请求",
+            "count": 19
+          },
+          {
+            "concept": "访问",
+            "count": 19
+          },
+          {
+            "concept": "函数",
+            "count": 18
+          }
+        ]
+      },
+      "graph": {
+        "nodes": 428,
+        "edges": 2116,
+        "degree_median": 5.0,
+        "degree_p90": 21.0,
+        "degree_max": 120,
+        "leaf_ratio": 0.1191588785046729,
+        "top_hubs": [
+          {
+            "concept": "对象",
+            "degree": 120
+          },
+          {
+            "concept": "使用",
+            "degree": 112
+          },
+          {
+            "concept": "JavaScript",
+            "degree": 105
+          },
+          {
+            "concept": "Vue",
+            "degree": 93
+          },
+          {
+            "concept": "响应",
+            "degree": 88
+          },
+          {
+            "concept": "时",
+            "degree": 75
+          },
+          {
+            "concept": "属性",
+            "degree": 66
+          },
+          {
+            "concept": "方法",
+            "degree": 63
+          },
+          {
+            "concept": "组件",
+            "degree": 63
+          },
+          {
+            "concept": "函数",
+            "degree": 53
+          },
+          {
+            "concept": "访问",
+            "degree": 53
+          },
+          {
+            "concept": "API",
+            "degree": 51
+          },
+          {
+            "concept": "值",
+            "degree": 48
+          },
+          {
+            "concept": "ref",
+            "degree": 42
+          },
+          {
+            "concept": "创建",
+            "degree": 42
+          }
+        ]
+      },
+      "heldout": {
+        "seeds": 80,
+        "p_at_10": 0.32,
+        "mrr": 0.6321527777777778,
+        "hub_at_10": 0.16875,
+        "evidence_support_at_10": 0.845,
+        "examples": [
+          {
+            "seed": "methods",
+            "degree": 1,
+            "related": [
+              "方法",
+              "对象",
+              "类型",
+              "响应",
+              "时",
+              "创建",
+              "函数",
+              "使用",
+              "JavaScript",
+              "实例"
+            ],
+            "evidence_related": [
+              "方法",
+              "对象",
+              "响应",
+              "时",
+              "类型",
+              "使用",
+              "函数",
+              "JavaScript",
+              "创建",
+              "实例"
+            ]
+          },
+          {
+            "seed": "框架",
+            "degree": 1,
+            "related": [
+              "渐进式",
+              "API",
+              "Body",
+              "CORS",
+              "Content",
+              "DOM",
+              "ECMAScript",
+              "Fetch",
+              "Firefox",
+              "HTML"
+            ],
+            "evidence_related": [
+              "渐进式",
+              "API",
+              "JavaScript",
+              "HTML",
+              "ECMAScript",
+              "Vue",
+              "Body",
+              "DOM",
+              "CORS",
+              "Content"
+            ]
+          },
+          {
+            "seed": "熟悉",
+            "degree": 1,
+            "related": [
+              "学习",
+              "JavaScript",
+              "文档",
+              "掌握",
+              "参考",
+              "Vue",
+              "对象",
+              "基础知识",
+              "响应",
+              "使用"
+            ],
+            "evidence_related": [
+              "学习",
+              "JavaScript",
+              "文档",
+              "掌握",
+              "Vue",
+              "参考",
+              "对象",
+              "使用",
+              "响应",
+              "推荐"
+            ]
+          },
+          {
+            "seed": "setup",
+            "degree": 2,
+            "related": [
+              "函数",
+              "组件",
+              "时",
+              "Vue",
+              "响应",
+              "使用",
+              "对象",
+              "文件",
+              "API",
+              "单"
+            ],
+            "evidence_related": [
+              "函数",
+              "组件",
+              "使用",
+              "时",
+              "响应",
+              "Vue",
+              "对象",
+              "API",
+              "ref",
+              "文件"
+            ]
+          },
+          {
+            "seed": "场景",
+            "degree": 2,
+            "related": [
+              "使用",
+              "方式",
+              "Vue",
+              "响应",
+              "时",
+              "对象",
+              "函数",
+              "组件",
+              "API",
+              "访问"
+            ],
+            "evidence_related": [
+              "使用",
+              "方式",
+              "Vue",
+              "响应",
+              "对象",
+              "时",
+              "API",
+              "组件",
+              "JavaScript",
+              "函数"
+            ]
+          },
+          {
+            "seed": "应用",
+            "degree": 2,
+            "related": [
+              "HTML",
+              "使用",
+              "文件",
+              "Vue",
+              "上传",
+              "元素",
+              "响应",
+              "组件",
+              "时",
+              "对象"
+            ],
+            "evidence_related": [
+              "HTML",
+              "使用",
+              "Vue",
+              "文件",
+              "响应",
+              "元素",
+              "组件",
+              "对象",
+              "时",
+              "API"
+            ]
+          },
+          {
+            "seed": "情况",
+            "degree": 2,
+            "related": [
+              "创建",
+              "响应",
+              "对象",
+              "时",
+              "函数",
+              "实例",
+              "使用",
+              "方法",
+              "类型",
+              "response"
+            ],
+            "evidence_related": [
+              "创建",
+              "响应",
+              "对象",
+              "函数",
+              "使用",
+              "时",
+              "方法",
+              "Vue",
+              "类型",
+              "实例"
+            ]
+          },
+          {
+            "seed": "注意",
+            "degree": 2,
+            "related": [
+              "Vue",
+              "响应",
+              "时",
+              "对象",
+              "使用",
+              "函数",
+              "组件",
+              "文件",
+              "API",
+              "ref"
+            ],
+            "evidence_related": [
+              "Vue",
+              "响应",
+              "时",
+              "对象",
+              "使用",
+              "组件",
+              "API",
+              "函数",
+              "ref",
+              "文件"
+            ]
+          }
+        ]
+      },
+      "walk": {
+        "seeds": 40,
+        "repeat_ratio": 0.07500000000000002,
+        "backtrack_ratio": 0.017105263157894735,
+        "unique_ratio": 0.9249999999999999
+      }
+    },
+    {
+      "domain": "news",
+      "documents": [
+        {
+          "id": "news-change5",
+          "title": "嫦娥五號成功著陸月球表面",
+          "chars": 331,
+          "episodes": 4,
+          "unique_concepts": 58,
+          "license": "CC-BY-4.0",
+          "source_url": "https://zh.wikinews.org/w/index.php?oldid=189787"
+        },
+        {
+          "id": "news-shenzhou12",
+          "title": "神舟十二號太空人安全返回地球",
+          "chars": 1086,
+          "episodes": 14,
+          "unique_concepts": 180,
+          "license": "CC-BY-4.0",
+          "source_url": "https://zh.wikinews.org/w/index.php?oldid=286330"
+        },
+        {
+          "id": "news-ai-index",
+          "title": "斯坦福AI研究所发布2023年AI指数",
+          "chars": 1050,
+          "episodes": 12,
+          "unique_concepts": 167,
+          "license": "CC-BY-4.0",
+          "source_url": "https://zh.wikinews.org/w/index.php?oldid=286800"
+        },
+        {
+          "id": "news-glacier",
+          "title": "冰川融化速度远超预期，气候危机加剧",
+          "chars": 438,
+          "episodes": 7,
+          "unique_concepts": 85,
+          "license": "CC-BY-4.0",
+          "source_url": "https://zh.wikinews.org/w/index.php?oldid=230229"
+        },
+        {
+          "id": "news-change5-return",
+          "title": "嫦娥五號安全著陸內蒙古",
+          "chars": 352,
+          "episodes": 5,
+          "unique_concepts": 76,
+          "license": "CC-BY-4.0",
+          "source_url": "https://zh.wikinews.org/w/index.php?oldid=192069"
+        },
+        {
+          "id": "news-shenzhou13-class",
+          "title": "神舟十三航天員太空授課",
+          "chars": 811,
+          "episodes": 12,
+          "unique_concepts": 173,
+          "license": "CC-BY-4.0",
+          "source_url": "https://zh.wikinews.org/w/index.php?oldid=286554"
+        },
+        {
+          "id": "news-italy-chatgpt",
+          "title": "意大利率先暫時禁用ChatGPT",
+          "chars": 775,
+          "episodes": 12,
+          "unique_concepts": 158,
+          "license": "CC-BY-4.0",
+          "source_url": "https://zh.wikinews.org/w/index.php?oldid=286784"
+        },
+        {
+          "id": "news-sea-level",
+          "title": "气候学家作出海平面变化新预测",
+          "chars": 528,
+          "episodes": 6,
+          "unique_concepts": 87,
+          "license": "CC-BY-4.0",
+          "source_url": "https://zh.wikinews.org/w/index.php?oldid=84942"
+        },
+        {
+          "id": "news-taiwan-earthquake",
+          "title": "台灣發生25年來最強烈地震",
+          "chars": 480,
+          "episodes": 7,
+          "unique_concepts": 87,
+          "license": "CC-BY-4.0",
+          "source_url": "https://zh.wikinews.org/w/index.php?oldid=286151"
+        },
+        {
+          "id": "news-world-cup",
+          "title": "阿根廷取得2022年卡塔尔世界杯冠军",
+          "chars": 788,
+          "episodes": 11,
+          "unique_concepts": 138,
+          "license": "CC-BY-4.0",
+          "source_url": "https://zh.wikinews.org/w/index.php?oldid=244027"
+        },
+        {
+          "id": "news-nobel-chemistry",
+          "title": "2018诺贝尔化学奖揭晓 三位科学家分享",
+          "chars": 405,
+          "episodes": 5,
+          "unique_concepts": 64,
+          "license": "CC-BY-4.0",
+          "source_url": "https://zh.wikinews.org/w/index.php?oldid=142390"
+        },
+        {
+          "id": "news-tokyo-olympics",
+          "title": "因新冠肺炎疫情严重，2020年东京奥运会将推迟至2021年夏天举行",
+          "chars": 552,
+          "episodes": 6,
+          "unique_concepts": 94,
+          "license": "CC-BY-4.0",
+          "source_url": "https://zh.wikinews.org/w/index.php?oldid=162026"
+        }
+      ],
+      "chars": 7596,
+      "build_seconds": 0.19500706799999534,
+      "eval_seconds": 0.027614244000005783,
+      "concepts": {
+        "episodes": 101,
+        "concept_mentions": 1824,
+        "unique_concepts": 1104,
+        "avg_concepts_per_episode": 18.059405940594058,
+        "single_char_ratio": 0.07675438596491228,
+        "latin_ratio": 0.019736842105263157,
+        "top_concepts": [
+          {
+            "concept": "中国",
+            "count": 10
+          },
+          {
+            "concept": "人",
+            "count": 8
+          },
+          {
+            "concept": "相关",
+            "count": 8
+          },
+          {
+            "concept": "国家",
+            "count": 7
+          },
+          {
+            "concept": "成功",
+            "count": 6
+          },
+          {
+            "concept": "时",
+            "count": 6
+          },
+          {
+            "concept": "持续",
+            "count": 6
+          },
+          {
+            "concept": "地球",
+            "count": 6
+          },
+          {
+            "concept": "发展",
+            "count": 6
+          },
+          {
+            "concept": "生活",
+            "count": 6
+          },
+          {
+            "concept": "技术",
+            "count": 6
+          },
+          {
+            "concept": "训练",
+            "count": 6
+          },
+          {
+            "concept": "系统",
+            "count": 6
+          },
+          {
+            "concept": "AI",
+            "count": 6
+          },
+          {
+            "concept": "数据",
+            "count": 6
+          }
+        ]
+      },
+      "graph": {
+        "nodes": 429,
+        "edges": 1018,
+        "degree_median": 4,
+        "degree_p90": 8.0,
+        "degree_max": 25,
+        "leaf_ratio": 0.037296037296037296,
+        "top_hubs": [
+          {
+            "concept": "中国",
+            "degree": 25
+          },
+          {
+            "concept": "AI",
+            "degree": 23
+          },
+          {
+            "concept": "人",
+            "degree": 21
+          },
+          {
+            "concept": "成功",
+            "degree": 18
+          },
+          {
+            "concept": "气候",
+            "degree": 17
+          },
+          {
+            "concept": "数据",
+            "degree": 14
+          },
+          {
+            "concept": "生活",
+            "degree": 14
+          },
+          {
+            "concept": "表现",
+            "degree": 14
+          },
+          {
+            "concept": "国家",
+            "degree": 13
+          },
+          {
+            "concept": "太空",
+            "degree": 13
+          },
+          {
+            "concept": "ChatGPT",
+            "degree": 12
+          },
+          {
+            "concept": "发展",
+            "degree": 11
+          },
+          {
+            "concept": "地球",
+            "degree": 11
+          },
+          {
+            "concept": "安全",
+            "degree": 11
+          },
+          {
+            "concept": "亮相",
+            "degree": 10
+          }
+        ]
+      },
+      "heldout": {
+        "seeds": 1,
+        "p_at_10": 0.0,
+        "mrr": 0.0,
+        "hub_at_10": 0.1,
+        "evidence_support_at_10": 0.5,
+        "examples": [
+          {
+            "seed": "气候",
+            "degree": 4,
+            "related": [
+              "日讯",
+              "海平面",
+              "研究",
+              "上升",
+              "科学家",
+              "AI",
+              "ChatGPT",
+              "G",
+              "Index",
+              "Report"
+            ],
+            "evidence_related": [
+              "日讯",
+              "海平面",
+              "研究",
+              "上升",
+              "科学家",
+              "AI",
+              "ChatGPT",
+              "中国",
+              "分",
+              "人"
+            ]
+          }
+        ]
+      },
+      "walk": {
+        "seeds": 40,
+        "repeat_ratio": 0.444047619047619,
+        "backtrack_ratio": 0.011842105263157893,
+        "unique_ratio": 0.555952380952381
+      }
+    },
+    {
+      "domain": "dialogue",
+      "documents": [
+        {
+          "id": "tatoeba-cmn-sample",
+          "title": "Tatoeba Mandarin Chinese 固定抽样 10000 句",
+          "chars": 137448,
+          "episodes": 7392,
+          "unique_concepts": 8581,
+          "license": "CC-BY-2.0-FR",
+          "source_url": "https://tatoeba.org/en/downloads"
+        }
+      ],
+      "chars": 137448,
+      "build_seconds": 4.7413837899998725,
+      "eval_seconds": 1.7922552630000155,
+      "concepts": {
+        "episodes": 7392,
+        "concept_mentions": 24045,
+        "unique_concepts": 8581,
+        "avg_concepts_per_episode": 3.252840909090909,
+        "single_char_ratio": 0.18091079226450404,
+        "latin_ratio": 0.008650447078394677,
+        "top_concepts": [
+          {
+            "concept": "汤姆",
+            "count": 621
+          },
+          {
+            "concept": "人",
+            "count": 332
+          },
+          {
+            "concept": "喜欢",
+            "count": 224
+          },
+          {
+            "concept": "好",
+            "count": 200
+          },
+          {
+            "concept": "吃",
+            "count": 144
+          },
+          {
+            "concept": "请",
+            "count": 140
+          },
+          {
+            "concept": "工作",
+            "count": 110
+          },
+          {
+            "concept": "玛丽",
+            "count": 107
+          },
+          {
+            "concept": "买",
+            "count": 89
+          },
+          {
+            "concept": "问题",
+            "count": 84
+          },
+          {
+            "concept": "不会",
+            "count": 81
+          },
+          {
+            "concept": "告诉",
+            "count": 80
+          },
+          {
+            "concept": "事",
+            "count": 78
+          },
+          {
+            "concept": "东西",
+            "count": 76
+          },
+          {
+            "concept": "朋友",
+            "count": 69
+          }
+        ]
+      },
+      "graph": {
+        "nodes": 997,
+        "edges": 1529,
+        "degree_median": 2,
+        "degree_p90": 5.0,
+        "degree_max": 156,
+        "leaf_ratio": 0.4834503510531595,
+        "top_hubs": [
+          {
+            "concept": "汤姆",
+            "degree": 156
+          },
+          {
+            "concept": "人",
+            "degree": 150
+          },
+          {
+            "concept": "好",
+            "degree": 50
+          },
+          {
+            "concept": "喜欢",
+            "degree": 47
+          },
+          {
+            "concept": "吃",
+            "degree": 39
+          },
+          {
+            "concept": "请",
+            "degree": 39
+          },
+          {
+            "concept": "工作",
+            "degree": 25
+          },
+          {
+            "concept": "时",
+            "degree": 24
+          },
+          {
+            "concept": "买",
+            "degree": 21
+          },
+          {
+            "concept": "时间",
+            "degree": 19
+          },
+          {
+            "concept": "玛丽",
+            "degree": 18
+          },
+          {
+            "concept": "孩子",
+            "degree": 17
+          },
+          {
+            "concept": "英语",
+            "degree": 16
+          },
+          {
+            "concept": "不会",
+            "degree": 15
+          },
+          {
+            "concept": "写",
+            "degree": 15
+          }
+        ]
+      },
+      "heldout": {
+        "seeds": 70,
+        "p_at_10": 0.19571428571428573,
+        "mrr": 0.5701757369614513,
+        "hub_at_10": 0.22,
+        "evidence_support_at_10": 0.5514285714285714,
+        "examples": [
+          {
+            "seed": "会议",
+            "degree": 1,
+            "related": [
+              "议程",
+              "Mary",
+              "Tom",
+              "一封信",
+              "一朵花",
+              "丈夫",
+              "上学",
+              "上帝",
+              "下雨",
+              "不会"
+            ],
+            "evidence_related": [
+              "议程",
+              "下雨",
+              "Tom",
+              "不会",
+              "一封信",
+              "举行",
+              "Mary",
+              "上学",
+              "世界",
+              "不想"
+            ]
+          },
+          {
+            "seed": "准备",
+            "degree": 1,
+            "related": [
+              "好",
+              "请",
+              "打",
+              "汤姆",
+              "电话",
+              "游泳",
+              "天气",
+              "人",
+              "孩子",
+              "帮"
+            ],
+            "evidence_related": [
+              "好",
+              "请",
+              "汤姆",
+              "打",
+              "人",
+              "天气",
+              "游泳",
+              "电话",
+              "帮",
+              "孩子"
+            ]
+          },
+          {
+            "seed": "大学",
+            "degree": 1,
+            "related": [
+              "主修",
+              "Mary",
+              "Tom",
+              "一封信",
+              "一朵花",
+              "丈夫",
+              "上学",
+              "上帝",
+              "下雨",
+              "不会"
+            ],
+            "evidence_related": [
+              "主修",
+              "Tom",
+              "不会",
+              "Mary",
+              "不想",
+              "一封信",
+              "书",
+              "上学",
+              "丈夫",
+              "一朵花"
+            ]
+          },
+          {
+            "seed": "学校",
+            "degree": 1,
+            "related": [
+              "汤姆",
+              "人",
+              "请",
+              "约翰",
+              "玛丽",
+              "吃",
+              "告诉",
+              "喜欢",
+              "问题",
+              "事"
+            ],
+            "evidence_related": [
+              "汤姆",
+              "人",
+              "请",
+              "玛丽",
+              "告诉",
+              "吃",
+              "喜欢",
+              "好",
+              "事",
+              "约翰"
+            ]
+          },
+          {
+            "seed": "完成",
+            "degree": 1,
+            "related": [
+              "工作",
+              "希望",
+              "工厂",
+              "决定",
+              "公司",
+              "辞去",
+              "时间",
+              "生产",
+              "放弃",
+              "人"
+            ],
+            "evidence_related": [
+              "工作",
+              "工厂",
+              "希望",
+              "决定",
+              "公司",
+              "时间",
+              "人",
+              "汤姆",
+              "辞去",
+              "生产"
+            ]
+          },
+          {
+            "seed": "新",
+            "degree": 1,
+            "related": [
+              "买",
+              "红色",
+              "绿色",
+              "标志",
+              "书",
+              "危险",
+              "房子",
+              "吃",
+              "读",
+              "东西"
+            ],
+            "evidence_related": [
+              "买",
+              "书",
+              "红色",
+              "吃",
+              "东西",
+              "房子",
+              "汤姆",
+              "工作",
+              "决定",
+              "危险"
+            ]
+          },
+          {
+            "seed": "父亲",
+            "degree": 1,
+            "related": [
+              "爱",
+              "吃",
+              "汤姆",
+              "喜欢",
+              "人",
+              "苹果",
+              "蛋糕",
+              "出去",
+              "大",
+              "早饭"
+            ],
+            "evidence_related": [
+              "爱",
+              "汤姆",
+              "吃",
+              "人",
+              "喜欢",
+              "苹果",
+              "大",
+              "出去",
+              "蛋糕",
+              "比萨"
+            ]
+          },
+          {
+            "seed": "狗",
+            "degree": 1,
+            "related": [
+              "照顾",
+              "时",
+              "孩子",
+              "伦敦",
+              "人",
+              "电报",
+              "给我发",
+              "请",
+              "汤姆",
+              "当"
+            ],
+            "evidence_related": [
+              "照顾",
+              "时",
+              "孩子",
+              "人",
+              "汤姆",
+              "请",
+              "喜欢",
+              "好",
+              "伦敦",
+              "当"
+            ]
+          }
+        ]
+      },
+      "walk": {
+        "seeds": 40,
+        "repeat_ratio": 0.22380952380952382,
+        "backtrack_ratio": 0.14605263157894735,
+        "unique_ratio": 0.7761904761904762
+      }
+    },
+    {
+      "domain": "papers",
+      "documents": [
+        {
+          "id": "acl-tabert",
+          "title": "TaBERT: Pretraining for Joint Understanding of Textual and Tabular Data",
+          "chars": 39138,
+          "episodes": 174,
+          "unique_concepts": 1316,
+          "license": "CC-BY-4.0",
+          "source_url": "https://aclanthology.org/2020.acl-main.745/"
+        },
+        {
+          "id": "acl-icl-bias",
+          "title": "Measuring Inductive Biases of In-Context Learning with Underspecified Demonstrations",
+          "chars": 40263,
+          "episodes": 181,
+          "unique_concepts": 1378,
+          "license": "CC-BY-4.0",
+          "source_url": "https://aclanthology.org/2023.acl-long.632/"
+        },
+        {
+          "id": "acl-quantized-side-tuning",
+          "title": "Quantized Side Tuning: Fast and Memory-Efficient Tuning of Quantized Large Language Models",
+          "chars": 40757,
+          "episodes": 182,
+          "unique_concepts": 1372,
+          "license": "CC-BY-4.0",
+          "source_url": "https://aclanthology.org/2024.acl-long.1/"
+        }
+      ],
+      "chars": 120158,
+      "build_seconds": 0.5571733009999207,
+      "eval_seconds": 1.3317184869999892,
+      "concepts": {
+        "episodes": 537,
+        "concept_mentions": 9876,
+        "unique_concepts": 3190,
+        "avg_concepts_per_episode": 18.391061452513966,
+        "single_char_ratio": 0.010935601458080195,
+        "latin_ratio": 1.0,
+        "top_concepts": [
+          {
+            "concept": "model",
+            "count": 39
+          },
+          {
+            "concept": "et",
+            "count": 37
+          },
+          {
+            "concept": "al",
+            "count": 36
+          },
+          {
+            "concept": "models",
+            "count": 34
+          },
+          {
+            "concept": "which",
+            "count": 34
+          },
+          {
+            "concept": "different",
+            "count": 33
+          },
+          {
+            "concept": "accuracy",
+            "count": 32
+          },
+          {
+            "concept": "using",
+            "count": 28
+          },
+          {
+            "concept": "data",
+            "count": 26
+          },
+          {
+            "concept": "example",
+            "count": 26
+          },
+          {
+            "concept": "e",
+            "count": 25
+          },
+          {
+            "concept": "results",
+            "count": 25
+          },
+          {
+            "concept": "set",
+            "count": 25
+          },
+          {
+            "concept": "length",
+            "count": 25
+          },
+          {
+            "concept": "language",
+            "count": 24
+          }
+        ]
+      },
+      "graph": {
+        "nodes": 1748,
+        "edges": 8107,
+        "degree_median": 4.0,
+        "degree_p90": 21.0,
+        "degree_max": 129,
+        "leaf_ratio": 0.04862700228832952,
+        "top_hubs": [
+          {
+            "concept": "model",
+            "degree": 129
+          },
+          {
+            "concept": "which",
+            "degree": 113
+          },
+          {
+            "concept": "accuracy",
+            "degree": 107
+          },
+          {
+            "concept": "et",
+            "degree": 107
+          },
+          {
+            "concept": "al",
+            "degree": 104
+          },
+          {
+            "concept": "models",
+            "degree": 102
+          },
+          {
+            "concept": "different",
+            "degree": 100
+          },
+          {
+            "concept": "feature",
+            "degree": 83
+          },
+          {
+            "concept": "example",
+            "degree": 82
+          },
+          {
+            "concept": "using",
+            "degree": 82
+          },
+          {
+            "concept": "set",
+            "degree": 76
+          },
+          {
+            "concept": "data",
+            "degree": 73
+          },
+          {
+            "concept": "results",
+            "degree": 71
+          },
+          {
+            "concept": "large",
+            "degree": 70
+          },
+          {
+            "concept": "Figure",
+            "degree": 64
+          }
+        ]
+      },
+      "heldout": {
+        "seeds": 80,
+        "p_at_10": 0.14625,
+        "mrr": 0.4749950396825397,
+        "hub_at_10": 0.17500000000000002,
+        "evidence_support_at_10": 0.775,
+        "examples": [
+          {
+            "seed": "BERT",
+            "degree": 1,
+            "related": [
+              "using",
+              "results",
+              "two",
+              "al",
+              "et",
+              "feature",
+              "prompt",
+              "accuracy",
+              "model",
+              "models"
+            ],
+            "evidence_related": [
+              "using",
+              "al",
+              "et",
+              "results",
+              "models",
+              "two",
+              "accuracy",
+              "model",
+              "feature",
+              "memory"
+            ]
+          },
+          {
+            "seed": "Measuring",
+            "degree": 1,
+            "related": [
+              "Biases",
+              "Abstract",
+              "Accuracy",
+              "Adam",
+              "Adapter",
+              "Aky",
+              "Annual",
+              "Another",
+              "Appendix",
+              "Association"
+            ],
+            "evidence_related": [
+              "Biases",
+              "Abstract",
+              "Adapter",
+              "Brown",
+              "Accuracy",
+              "Adam",
+              "Context",
+              "B",
+              "Aky",
+              "Another"
+            ]
+          },
+          {
+            "seed": "R2",
+            "degree": 1,
+            "related": [
+              "encodings",
+              "Abstract",
+              "Accuracy",
+              "Adam",
+              "Adapter",
+              "Aky",
+              "Annual",
+              "Another",
+              "Appendix",
+              "Association"
+            ],
+            "evidence_related": [
+              "encodings",
+              "Adapter",
+              "Abstract",
+              "B",
+              "Accuracy",
+              "Adam",
+              "Aky",
+              "Annual",
+              "Appendix",
+              "BERT"
+            ]
+          },
+          {
+            "seed": "Training",
+            "degree": 1,
+            "related": [
+              "Chen",
+              "long",
+              "resulting",
+              "Zhang",
+              "approach",
+              "al",
+              "et",
+              "optimizer",
+              "states",
+              "sequence"
+            ],
+            "evidence_related": [
+              "Chen",
+              "Zhang",
+              "approach",
+              "al",
+              "et",
+              "long",
+              "resulting",
+              "present",
+              "QLoRA",
+              "sequence"
+            ]
+          },
+          {
+            "seed": "com",
+            "degree": 1,
+            "related": [
+              "achieving",
+              "speed",
+              "state",
+              "while",
+              "show",
+              "compared",
+              "competent",
+              "total",
+              "Adapter",
+              "LoRA"
+            ],
+            "evidence_related": [
+              "achieving",
+              "speed",
+              "while",
+              "state",
+              "competent",
+              "compared",
+              "LoRA",
+              "al",
+              "et",
+              "Adapter"
+            ]
+          },
+          {
+            "seed": "correspond",
+            "degree": 1,
+            "related": [
+              "which",
+              "Erfurt",
+              "CLS",
+              "st",
+              "city",
+              "al",
+              "et",
+              "model",
+              "using",
+              "two"
+            ],
+            "evidence_related": [
+              "which",
+              "al",
+              "et",
+              "model",
+              "CLS",
+              "Erfurt",
+              "linearization",
+              "using",
+              "models",
+              "two"
+            ]
+          },
+          {
+            "seed": "designed",
+            "degree": 1,
+            "related": [
+              "accuracy",
+              "different",
+              "feature",
+              "h1",
+              "model",
+              "ture",
+              "memory",
+              "steer",
+              "al",
+              "Details"
+            ],
+            "evidence_related": [
+              "accuracy",
+              "different",
+              "model",
+              "al",
+              "feature",
+              "ture",
+              "results",
+              "et",
+              "h1",
+              "Experiment"
+            ]
+          },
+          {
+            "seed": "find",
+            "degree": 1,
+            "related": [
+              "Eq",
+              "linearization",
+              "different",
+              "shots",
+              "content",
+              "TA",
+              "Base",
+              "Parser",
+              "Year",
+              "ERT"
+            ],
+            "evidence_related": [
+              "Eq",
+              "different",
+              "content",
+              "TA",
+              "linearization",
+              "shots",
+              "Base",
+              "Parser",
+              "ERT",
+              "which"
+            ]
+          }
+        ]
+      },
+      "walk": {
+        "seeds": 40,
+        "repeat_ratio": 0.0892857142857143,
+        "backtrack_ratio": 0.002631578947368421,
+        "unique_ratio": 0.9107142857142857
+      }
+    }
+  ]
+}

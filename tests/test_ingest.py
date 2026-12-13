@@ -11,6 +11,7 @@ import pytest
 from leapgraph.io.ingest import (
     IngestError,
     IngestParams,
+    build_episode_records,
     build_episodes,
     ingest_file,
     load_stopwords,
@@ -66,6 +67,12 @@ class TestBuildEpisodes:
     def test_stopwords_filtered(self):
         eps = build_episodes("的 月亮 故乡", tokenizer=tok_n)
         assert eps == [["月亮", "故乡"]]
+
+    def test_english_and_traditional_function_words_filtered(self):
+        eps = build_episodes(
+            "The model and the data 於 會 氣候 變化", tokenizer=tok_n
+        )
+        assert eps == [["model", "data", "气候", "变化"]]
 
     def test_pos_filter_drops_particles(self):
         eps = build_episodes("月亮 #的 故乡", tokenizer=tok_with_grammar)
@@ -144,6 +151,37 @@ class TestFullwidthNormalization:
         # 归一后「阿Q」是一个整体，不再是「阿」+「Q」两个 token
         eps = build_episodes("阿Ｑ 未庄", tokenizer=tok_n)
         assert eps == [["阿Q", "未庄"]]
+
+
+class TestScriptNormalization:
+    def test_traditional_concepts_merge_to_simplified(self):
+        pytest.importorskip("opencc")
+        eps = build_episodes("湯姆 喜歡 氣候。汤姆 喜欢 气候", tokenizer=tok_n)
+        assert eps == [["汤姆", "喜欢", "气候"], ["汤姆", "喜欢", "气候"]]
+
+    def test_evidence_text_keeps_original_script(self):
+        pytest.importorskip("opencc")
+        records = build_episode_records(
+            "湯姆 喜歡 氣候變化", IngestParams(unit="paragraph"), tokenizer=tok_n
+        )
+        assert records[0].concepts == ("汤姆", "喜欢", "气候变化")
+        assert records[0].text == "湯姆 喜歡 氣候變化"
+
+    def test_none_preserves_original_script(self):
+        eps = build_episodes(
+            "湯姆 喜歡 氣候",
+            IngestParams(normalize_script="none"),
+            tokenizer=tok_n,
+        )
+        assert eps == [["湯姆", "喜歡", "氣候"]]
+
+    def test_unknown_script_mode_raises(self):
+        with pytest.raises(IngestError):
+            build_episodes(
+                "汤姆 气候",
+                IngestParams(normalize_script="traditional"),
+                tokenizer=tok_n,
+            )
 
 
 class TestAppendixStripping:
@@ -247,6 +285,16 @@ class TestJiebaIntegration:
         assert "故乡" in flat
         assert "的" not in flat
         assert "了" not in flat
+
+    def test_hmm_can_be_disabled_for_fast_ingest(self):
+        pytest.importorskip("jieba")
+        eps = build_episodes(
+            "窗外的月亮很亮，我想起了遥远的故乡。",
+            IngestParams(hmm=False),
+        )
+        flat = [w for e in eps for w in e]
+        assert "月亮" in flat
+        assert "故乡" in flat
 
     def test_output_feeds_learning(self):
         pytest.importorskip("jieba")
