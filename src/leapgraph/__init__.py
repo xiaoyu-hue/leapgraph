@@ -7,6 +7,10 @@ from leapgraph.model import (
     DiffusionParams,
     DiffusionResult,
     Edge,
+    EpisodeRecord,
+    EvidenceItem,
+    EvidenceParams,
+    EvidenceResult,
     Graph,
     LeapGraphError,
     LearningParams,
@@ -25,6 +29,7 @@ from leapgraph.core.propagation import (
     reset_backend_cache,
     resolve_backend,
 )
+from leapgraph.core.evidence import EvidenceError, EvidenceIndex
 from leapgraph.core.relevance import RelatedParameterError, related_nodes
 from leapgraph.core.walking import random_walk
 from leapgraph.service import LeapGraph, UnknownNodeError
@@ -32,16 +37,26 @@ from leapgraph.io.corpus import CorpusError
 from leapgraph.io.ingest import (
     IngestError,
     IngestParams,
+    build_episode_records,
     build_episodes,
     ingest_file,
+    ingest_file_records,
     normalize_fullwidth,
     strip_appendix,
 )
 from leapgraph.io.serialize import VersionMismatchError
 
-__version__ = "0.10.0"
+__version__ = "0.11.0"
 
 __all__ = [
+    "ingest_file_records",
+    "build_episode_records",
+    "EvidenceIndex",
+    "EvidenceError",
+    "EvidenceResult",
+    "EvidenceParams",
+    "EvidenceItem",
+    "EpisodeRecord",
     "DiffusionParams",
     "DiffusionResult",
     "DiffusionParameterError",

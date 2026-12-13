@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from leapgraph.model import LeapGraphError
+from leapgraph.model import EpisodeRecord, LeapGraphError
 
 
 class CorpusError(LeapGraphError):
@@ -72,3 +72,64 @@ def load_episodes(path: str | Path) -> list[list[str]]:
             cleaned.append(labels)
 
     return cleaned
+
+
+def load_episode_records(path: str | Path) -> list[EpisodeRecord]:
+    """加载经验数据并保留可选 text/source/offset 字段。
+
+    兼容旧格式 ``{"episodes": [["月色", "思念"]]}``，也支持
+    ``{"episodes": [{"concepts": [...], "text": "...", "source": "..."}]}``。
+    """
+    p = Path(path)
+    if not p.exists():
+        raise CorpusError(f"文件不存在: {p}")
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+    except OSError as exc:
+        raise CorpusError(f"读取文件失败: {p} — {exc}") from exc
+    except json.JSONDecodeError as exc:
+        raise CorpusError(
+            f"JSON 语法错误: {p} 第 {exc.lineno} 行第 {exc.colno} 列"
+        ) from exc
+    if not isinstance(data, dict) or "episodes" not in data:
+        raise CorpusError(f"缺少必需字段 'episodes': {p}")
+    episodes = data["episodes"]
+    if not isinstance(episodes, list):
+        raise CorpusError(f"'episodes' 必须是数组: {p}")
+
+    records: list[EpisodeRecord] = []
+    for idx, episode in enumerate(episodes):
+        text = source = None
+        offset = None
+        labels_raw = episode
+        if isinstance(episode, dict):
+            labels_raw = episode.get("concepts")
+            text = episode.get("text")
+            source = episode.get("source")
+            offset = episode.get("offset")
+            if text is not None and not isinstance(text, str):
+                raise CorpusError(f"第 {idx} 个片段 text 必须是字符串: {p}")
+            if source is not None and not isinstance(source, str):
+                raise CorpusError(f"第 {idx} 个片段 source 必须是字符串: {p}")
+            if offset is not None and not isinstance(offset, int):
+                raise CorpusError(f"第 {idx} 个片段 offset 必须是整数: {p}")
+        if not isinstance(labels_raw, list):
+            raise CorpusError(f"第 {idx} 个片段必须是数组或对象: {p}")
+        labels: list[str] = []
+        for label in labels_raw:
+            if not isinstance(label, str):
+                raise CorpusError(f"第 {idx} 个片段含非字符串标签: {p}")
+            stripped = label.strip()
+            if stripped:
+                labels.append(stripped)
+        if labels:
+            records.append(
+                EpisodeRecord(
+                    id=len(records),
+                    concepts=tuple(labels),
+                    text=text,
+                    source=source,
+                    offset=offset,
+                )
+            )
+    return records

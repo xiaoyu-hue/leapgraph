@@ -3,8 +3,8 @@
 > 从经验数据中学习概念关联、执行带温度的随机跳跃、并检测闭环的 Python 算法库。核心零依赖，扩散可选加速。
 
 ![Python](https://img.shields.io/badge/Python-3.11%20to%203.15-blue)
-![版本](https://img.shields.io/badge/version-0.10.0-green)
-![测试](https://img.shields.io/badge/tests-278%20passed-brightgreen)
+![版本](https://img.shields.io/badge/version-0.11.0-green)
+![测试](https://img.shields.io/badge/tests-291%20passed-brightgreen)
 ![依赖](https://img.shields.io/badge/core%20deps-none-brightgreen)
 ![CI](https://github.com/xiaoyu-hue/leapgraph/actions/workflows/ci.yml/badge.svg)
 ![代码许可](https://img.shields.io/badge/code-PolyForm%20NC%201.0.0-orange)
@@ -64,7 +64,8 @@ leapgraph cycles -g graph.json --max-length 3
 - **带温度的跳跃**：按边权与温度采样下一步，默认避免立即回头，并对近期访问过的概念施加衰减惩罚，减少小范围反复打转。温度越低越接近确定性（近似"逻辑"），越高越随机（近似"跳跃"）。可用 `WalkParams(avoid_backtrack=False, repeat_penalty=0)` 恢复旧版纯温度采样。
 - **可解释的每一步**：游走记录每一步所有候选节点的采样概率与实际选择。
 - **全图相关度排序**：个性化 PageRank（PPR）扩散，给出全图每个节点的相关度与稳定排序；无随机源，同输入必同输出。
-- **相关概念查询**（`related()`）：单一路径——从种子跑全图扩散并按相关度排序，分数归一化、剔除种子，调用方不必判断策略。
+- **相关概念查询**（`related()`）：PPR 扩散排名与一阶 NPMI 排名融合；可选证据二部图第三路信号。
+- **证据层**（`related_evidence()` / `complete()` / `explain()`）：保留原始片段、来源与偏移，联想结果可回到支撑原文；多线索补全融合证据图与 Hopfield 模式补全。
 - **闭环检测**：枚举简单环（长度 ≥ 3，排除 A→B→A 的往返），规范化去重。
 - **可选的结构化联想**（`leapgraph.mind`，0.7.0 新增，0.8.0 起有命令行）：把发散、收敛、分层、闭环、类比、追问本质六种思维操作编排成可展开的思维网络，`leapgraph mind 概念` 一条命令跑完（详见[结构化联想](#结构化联想可选)）。
 - **核心零依赖**：默认安装只用 Python 标准库；`[fast]` 与 `[ingest]` 是可选加速/摄入层。
@@ -94,7 +95,7 @@ pip install "leapgraph[dev]"           # 开发：测试、覆盖率、类型检
 验证安装：
 
 ```bash
-leapgraph --version    # 预期：leapgraph 0.10.0
+leapgraph --version    # 预期：leapgraph 0.11.0
 ```
 
 `leapgraph` 命令由 `[project.scripts]` 注册；若不在 PATH 中，可用 `python -m leapgraph.cli` 等价调用。
@@ -166,6 +167,21 @@ for node, score in r.top(10):
 
 > **评测依据**：448 个留出种子、全自动评测（不依赖人工标注）。融合在整体 P@10 上比纯 PPR 高 0.040（95% 置信区间 +0.030–+0.049，67 胜 / 5 负），提升集中在度 9–15 与 16+ 两档，度 1–8 打平。参数在半数种子上调、另半数上验，两半增益分别为 +0.0402 / +0.0393。阻尼 0.96 比 0.85 高 0.0090（+0.0064–+0.0116，115 胜 / 34 负）。v0.4.1 的「按度数路由」已在 v0.9.0 移除。完整数据见 [benchmark/RESULTS.md](benchmark/RESULTS.md)。
 
+### 证据层
+
+```python
+lg = LeapGraph.from_text(open("notes.txt", encoding="utf-8").read(), source="notes.txt")
+for item in lg.related_evidence("月色").top(5):
+    print(item.concept, item.score)
+    for record in item.support:
+        print(" ", record.source, record.text)
+
+print([item.concept for item in lg.complete(["月色", "中秋"]).top(5)])
+print(lg.explain("月色", "中秋"))
+```
+
+`related(use_evidence=True)` 只改变排序；`related_evidence()` 同时返回支撑片段。旧图文件没有证据片段时仍可加载和查询默认 `related()`，证据查询会明确报错。
+
 ### 命令行
 
 | 子命令 | 作用 | 主要参数 |
@@ -175,7 +191,9 @@ for node, score in r.top(10):
 | `walk` | 带温度跳跃 | `-g` 图，`-s` 起点，`-n` 步数，`-t` 温度，`--seed` 种子，`--repeat-penalty` 重复惩罚，`--allow-backtrack` 允许立即回头 |
 | `cycles` | 枚举闭环 | `-g` 图，`--max-length` 最大环长 |
 | `diffuse` | 全图相关度排序 | `-g` 图，`-s` 种子（可重复），`-k` 前 k 名，`--damping`，`--include-seeds` |
-| `related` | 查询最相关概念 | `-g` 图，`-s` 种子，`-k` 前 k 名，`--damping` |
+| `related` | 查询最相关概念 | `-g` 图，`-s` 种子，`-k` 前 k 名，`--damping`，`--evidence`，`--show-support` |
+| `complete` | 多线索联想补全 | `-g` 图，`-s` 线索（可重复），`-k` 前 k 名，`--show-support` |
+| `explain` | 查看两个概念的支撑片段 | `-g` 图，`-s` 种子，`-c` 候选概念 |
 | `demo` | 用内置数据跑通全流程 | 无 |
 | `mind` | 六种思维算子跑成思维网络 | `种子`（位置参数），`--cycle`，`--depth`，`--branches`，`--workers`，`-o` 输出目录，`--format`，`-q` |
 | `--version` | 打印版本号 | 无 |
@@ -346,9 +364,9 @@ leapgraph/
 │   ├── service.py           # 应用层：LeapGraph 门面
 │   ├── cli.py               # 适配层：命令行
 │   └── py.typed             # PEP 561 类型标记
-├── tests/                   # 278 项单元测试（含 mind 的 47 项 mock 测试）
+├── tests/                   # 291 项单元测试（含 mind 的 47 项 mock 测试）
 ├── benchmark/               # 可复现基准与规模压测
-├── .github/workflows/       # CI：3 平台 × 5 版本 + 打包；Publish：tag 触发
+├── .github/workflows/       # CI：3 平台 × 5 版本 + 打包
 ├── docs/                    # 项目文档
 ├── examples/                # 经验数据示例与端到端脚本
 ├── pyproject.toml           # 包元数据、依赖分层与构建配置
@@ -367,7 +385,7 @@ python -m pytest -q --cov=leapgraph --cov-report=term-missing # 覆盖率
 python -m mypy src/leapgraph                                  # 类型检查
 ```
 
-当前：271 项测试通过、7 项跳过（含 mind 扩展 47 项 mock 测试，不联网）。测试覆盖权重学习、温度效应、种子复现、环去重、数据清洗、序列化往返、版本校验、端到端流程、命令行退出码、全角归一、扩散收敛与双后端一致性、相关查询的归一化与排序、mind 算子的 JSON 字段校验、残缺重试、并发编排与缓存等。
+当前：291 项测试通过（安装可选依赖时）（含 mind 扩展 47 项 mock 测试，不联网）。测试覆盖权重学习、温度效应、种子复现、环去重、数据清洗、序列化往返、版本校验、端到端流程、命令行退出码、全角归一、扩散收敛与双后端一致性、相关查询的归一化与排序、mind 算子的 JSON 字段校验、残缺重试、并发编排与缓存等。
 
 ## 性能
 
@@ -412,11 +430,15 @@ python -m mypy src/leapgraph                                  # 类型检查
 
 这个库的每一块都建在别人的工作上。
 
-**算法**：PageRank（Brin & Page, 1998）；个性化 PageRank / 重启随机游走（Andersen, Chung & Lang, 2006）；NPMI（Bouma, 2009）；幂迭代求解主特征向量。
+**算法与研究**：PageRank（Brin & Page, 1998）；个性化 PageRank / 重启随机游走（Andersen, Chung & Lang, 2006）；NPMI（Bouma, 2009）；倒数排名融合 Reciprocal Rank Fusion（Cormack, Clarke & Büttcher, 2009）；Adamic-Adar（Adamic & Adar, 2003）与 Resource Allocation（Zhou, Lü & Zhang, 2009）二跳信号；Modern Hopfield Networks（Ramsauer et al., 2021）多线索模式补全；互补学习系统 Complementary Learning Systems（Kumaran, Hassabis & McClelland, 2016）对情景层与语义层分离的启发。
 
-**依赖**：[jieba](https://github.com/fxsjy/jieba)（MIT，中文分词）；[NumPy](https://numpy.org/) 与 [SciPy](https://scipy.org/)（BSD-3-Clause，稀疏矩阵与迭代求解）；[pytest](https://pytest.org/)、[mypy](https://mypy-lang.org/)（测试与类型检查）；[GitHub Actions](https://github.com/features/actions)（多平台持续集成）。
+**依赖与工具**：[jieba](https://github.com/fxsjy/jieba)（MIT，中文分词）；[NumPy](https://numpy.org/) 与 [SciPy](https://scipy.org/)（BSD-3-Clause，稀疏矩阵与迭代求解）；[pytest](https://pytest.org/)、[mypy](https://mypy-lang.org/)（测试与类型检查）；[GitHub Actions](https://github.com/features/actions)（多平台持续集成）。
 
-**数据**：鲁迅作品已进入公共领域，仅用于本地效果验证；语料与评测脚本不入库。默认停用词表为项目自建，未引用外部词表。
+**数据**：
+
+- 鲁迅作品已进入公共领域；基准语料快照来自 [Ac-heron/luxun](https://github.com/Ac-heron/luxun)，用于本地效果验证与可复现评测。
+- 中文自由联想外部评测使用 Small World of Words 项目的 SWOW-ZH23 v1.0。感谢 Li, Ding, De Deyne & Cai 及所有参与者。引用：Li, B., Ding, Z., De Deyne, S., & Cai, Q. (2024). *A large-scale database of Mandarin Chinese word associations from the Small World of Words project*. Behavior Research Methods, 57, 34. https://doi.org/10.3758/s13428-024-02513-1。SWOW 数据采用 CC BY-NC-ND 3.0，仅在本地用于非商业研究评测，原始数据不随本仓库分发。
+- 默认停用词表为项目自建，未引用外部词表。
 
 ## 许可与署名
 

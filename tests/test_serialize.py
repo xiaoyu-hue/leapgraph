@@ -35,7 +35,7 @@ class TestRoundTrip:
     def test_version_field_present(self, tmp_path):
         save_graph(make_graph(), LearningParams(), tmp_path / "g.json")
         data = json.loads((tmp_path / "g.json").read_text(encoding="utf-8"))
-        assert data["version"] == "0.1"
+        assert data["version"] == "0.2"
 
 
 class TestVersionCheck:

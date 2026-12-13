@@ -4,6 +4,14 @@
 
 格式遵循 [Keep a Changelog 1.1.0](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循[语义化版本 2.0.0](https://semver.org/lang/zh-CN/spec/v2.0.0.html)。每条变更按类型归类：新增（Added）、变更（Changed）、修复（Fixed）、废弃（Deprecated）、移除（Removed）、安全（Security）。版本按时间倒序排列。
 
+## [0.11.0] - 2026-12-13
+
+### 新增
+
+- 阶段 0+1 离线实验：概念-片段证据二部图、AA/RA 二跳信号、Modern Hopfield 式多线索补全与 beyond-accuracy 指标仪表盘；结果见 `benchmark/RESULTS.md` 与 `benchmark/stage01_results.json`。
+- 证据层正式功能：`EpisodeRecord`、`EvidenceParams`、`EvidenceResult`、`LeapGraph.from_text/from_records`、`related(use_evidence=True)`、`related_evidence()`、`complete()`、`explain()`；文本摄入保留原文、来源与偏移，图文件格式升级为 0.2 并兼容旧文件。命令行新增 `related --evidence/--show-support`、`complete` 与 `explain`。
+- SWOW-ZH 外部联想评测脚本与 2026-12-13 本地评测结果：读取使用者本地下载的数据，ZIP 内优先使用 R123 聚合强度表，不随仓库分发受限数据。
+
 ## [0.10.0] - 2026-12-13
 
 ### 变更

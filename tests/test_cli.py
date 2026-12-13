@@ -155,7 +155,7 @@ class TestIngest:
         assert main(["ingest", "-i", str(src), "-o", str(out)]) == 0
         payload = json.loads(out.read_text(encoding="utf-8"))
         assert payload["episodes"]
-        flat = [w for e in payload["episodes"] for w in e]
+        flat = [w for e in payload["episodes"] for w in e["concepts"]]
         assert "月亮" in flat
         assert payload["meta"]["episode_count"] == len(payload["episodes"])
 
@@ -189,7 +189,7 @@ class TestIngest:
         )
         out = tmp_path / "ep.json"
         assert main(["ingest", "-i", str(src), "-o", str(out)]) == 0
-        flat = [w for e in json.loads(out.read_text(encoding="utf-8"))["episodes"] for w in e]
+        flat = [w for e in json.loads(out.read_text(encoding="utf-8"))["episodes"] for w in e["concepts"]]
         assert "女娲" in flat
         assert "增刊" not in flat
         assert "说文" not in flat
@@ -206,7 +206,7 @@ class TestIngest:
         )
         out = tmp_path / "ep.json"
         assert main(["ingest", "-i", str(src), "-o", str(out), "--keep-appendix"]) == 0
-        flat = [w for e in json.loads(out.read_text(encoding="utf-8"))["episodes"] for w in e]
+        flat = [w for e in json.loads(out.read_text(encoding="utf-8"))["episodes"] for w in e["concepts"]]
         assert "增刊" in flat
 
     def test_ingest_missing_file_exit_code(self, tmp_path, capsys):

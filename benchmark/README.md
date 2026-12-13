@@ -11,6 +11,8 @@ python3 benchmark/build_graph.py                # 从 corpus/ 重建图，产出
 python3 benchmark/health.py                     # 体检，与 0.6.0 基准逐项比对，不一致时退出码 2
 python3 benchmark/eval_auto.py                  # 全自动评测：留出语料当真值，不需要人工标注
 python3 benchmark/walk_eval.py                  # 跳跃评测：重复率、回头率与边权消融
+python3 benchmark/stage01_eval.py               # 阶段0+1：证据图、AA/RA、Hopfield 消融
+python3 benchmark/swow_eval.py --data SWOW-ZH23.zip  # 本地 SWOW-ZH 外部联想基准
 python3 benchmark/score.py labels.json          # 标注完成后计分（现在没有 labels.json）
 ```
 
@@ -33,6 +35,12 @@ python3 benchmark/eval_auto.py --min-positives 3 --per-layer 0   # 入题门槛�
 ```
 
 2026-12-13 的完整结果见 [RESULTS.md](RESULTS.md)。
+
+## 阶段 0+1 最小实验
+
+`stage01_eval.py` 在同一训练/留出切分上比较现版 `related()`、概念-片段证据二部图、AA/RA 度数折扣二跳与 Modern Hopfield 式片段补全。种子按名称哈希分 dev/test，融合权重只在 dev 上选；test 报告 NDCG@10、P@10、Recall@10、非邻居 Recall@10、MRR、Hub@10、覆盖率、平均词频和延迟。多线索任务从留出片段中取 3 个稀有概念作线索，补全其余概念，同样分 dev/test 选权重与报告。
+
+`swow_eval.py` 读取使用者本地下载的 SWOW-ZH23 数据，ZIP 内优先使用 R123 聚合强度表。官方数据为 CC BY-NC-ND 3.0，下载需同意协议，本仓库不分发数据，本地数据目录已被 Git 忽略。鲁迅语料与现代普通话自由联想存在语域偏移，结果必须连同 cue/response 覆盖率一起看；2026-12-13 结果见 [RESULTS.md](RESULTS.md) 与 `swow_results.json`。
 
 ## 语料
 
