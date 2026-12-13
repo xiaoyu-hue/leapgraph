@@ -382,7 +382,7 @@ class LeapGraph:
     def import_feedback(
         self, items: Iterable[Mapping[str, object]]
     ) -> FeedbackImportResult:
-        """导入探索器反馈，更新作者确认状态。
+        """导入作者反馈，更新作者确认状态。
 
         概念或关系尚无标注时会先建立 candidate 标注，再应用作者反馈；
         完全相同的反馈记录只导入一次。未知概念直接报错，避免外部文件
@@ -429,7 +429,7 @@ class LeapGraph:
                         relation_target,
                         RelationKind.RELATED,
                         status=ReviewStatus.CANDIDATE,
-                        note="探索器反馈导入时建立的候选关系",
+                        note="反馈导入时建立的候选关系",
                     )
                     created_relations += 1
                 target = f"{source} -> {relation_target}"
@@ -444,7 +444,7 @@ class LeapGraph:
                         target,
                         [ConceptRole.CONCEPT],
                         status=ReviewStatus.CANDIDATE,
-                        note="探索器反馈导入时建立的概念标注",
+                        note="反馈导入时建立的概念标注",
                     )
                     created_concepts += 1
 
@@ -461,7 +461,7 @@ class LeapGraph:
         )
 
     def import_feedback_file(self, path: str | Path) -> FeedbackImportResult:
-        """从探索器导出的 JSON 文件导入反馈。"""
+        """从 JSON 文件导入作者反馈。"""
         data = json.loads(Path(path).read_text(encoding="utf-8"))
         if isinstance(data, dict):
             items = data.get("feedback")

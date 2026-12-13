@@ -1,6 +1,6 @@
 """三角闭包实验计分：读盲评导出文件，检验闭合是否带来可判读的整体性。
 
-输入：cycle_exp.html 导出的 cycle-exp-answers.json
+输入：人工盲评答案 cycle-exp-answers.json
       {"answers": {题号: 1|0|-1}}，1=能，0=说不准，-1=不能
 配对与边权来自同目录 cycle_exp_key.json
 
@@ -30,7 +30,7 @@ if len(sys.argv) < 2:
     sys.exit("用法：python3 benchmark/cycle_exp_score.py cycle-exp-answers.json")
 path = Path(sys.argv[1]).expanduser()
 if not path.is_file():
-    sys.exit(f"找不到答案文件：{path}\n（请从 benchmark/cycle_exp.html 点「导出结果」）")
+    sys.exit(f"找不到答案文件：{path}\n（请先完成人工盲评并整理答案文件）")
 try:
     raw = json.loads(path.read_text(encoding="utf-8"))
 except json.JSONDecodeError as exc:

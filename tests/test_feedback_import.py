@@ -50,22 +50,3 @@ def test_import_feedback_skips_duplicates_and_rejects_unknown() -> None:
     assert duplicate.skipped_duplicates == 1
     with pytest.raises(ValueError):
         lg.import_feedback([{"target": "不存在", "decision": "accept"}])
-
-
-def test_cli_feedback_import_regenerates_explorer(tmp_path) -> None:
-    graph_path = tmp_path / "graph.json"
-    feedback_path = tmp_path / "feedback.json"
-    explorer_path = tmp_path / "explorer.html"
-    make_graph().save(graph_path)
-    feedback_path.write_text(json.dumps({"feedback": [
-        {"target": "边界感", "decision": "save"},
-        {"target": "边界感 -> 规则", "decision": "accept"},
-    ]}, ensure_ascii=False), encoding="utf-8")
-    assert main([
-        "feedback-import", "-g", str(graph_path), "-i", str(feedback_path),
-        "--explorer", str(explorer_path), "--max-nodes", "6",
-    ]) == 0
-    loaded = LeapGraph.load(graph_path)
-    assert loaded.thinking.concepts["边界感"].status == ReviewStatus.CONFIRMED
-    assert explorer_path.exists()
-    assert "confirmed" in explorer_path.read_text(encoding="utf-8")

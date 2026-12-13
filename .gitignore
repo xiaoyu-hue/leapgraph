@@ -26,6 +26,6 @@ docs/09-方法算子化架构设计.md
 benchmark/data/
 SWOW-ZH23.zip
 
-# 探索器、自动标注与探索生成的 HTML 一律不入库
+# HTML/HTM 生成物一律不入库
 *.html
 *.htm

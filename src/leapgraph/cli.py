@@ -203,20 +203,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("demo", help="用内置数据跑通全流程")
 
-    p_explore = sub.add_parser("explore", help="生成单文件离线思维探索器 HTML")
-    p_explore.add_argument("-g", "--graph", required=True, help="个人图 JSON 文件")
-    p_explore.add_argument("-o", "--out", required=True, help="输出 HTML 文件")
-    p_explore.add_argument("--title", default="LeapGraph 思维探索器", help="探索器标题")
-    p_explore.add_argument("--max-nodes", type=int, help="只保留核心概念数量，适合手机轻量版")
-
     p_feedback = sub.add_parser(
-        "feedback-import", help="把探索器反馈 JSON 导入个人图并更新确认状态"
+        "feedback-import", help="把作者反馈 JSON 导入个人图并更新确认状态"
     )
     p_feedback.add_argument("-g", "--graph", required=True, help="个人图 JSON 文件")
-    p_feedback.add_argument("-i", "--input", required=True, help="探索器导出的反馈 JSON")
+    p_feedback.add_argument("-i", "--input", required=True, help="作者反馈 JSON")
     p_feedback.add_argument("-o", "--out", help="输出图 JSON；默认覆盖原图")
-    p_feedback.add_argument("--explorer", help="导入后重新生成的探索器 HTML")
-    p_feedback.add_argument("--max-nodes", type=int, help="探索器轻量版核心概念数量")
 
     p_mind = sub.add_parser(
         "mind",
@@ -641,14 +633,6 @@ def cmd_mind(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_explore(args: argparse.Namespace) -> int:
-    from leapgraph.explorer import write_explorer
-
-    lg = LeapGraph.load(args.graph)
-    output = write_explorer(lg, args.out, title=args.title, max_nodes=args.max_nodes)
-    print(f"思维探索器已生成：{len(lg.graph.nodes)} 个概念，{len(lg.graph.edges)} 条边 → {output}")
-    return 0
-
 
 def cmd_feedback_import(args: argparse.Namespace) -> int:
     lg = LeapGraph.load(args.graph)
@@ -659,17 +643,6 @@ def cmd_feedback_import(args: argparse.Namespace) -> int:
         f"反馈导入完成：新增 {result.imported} 条，跳过重复 {result.skipped_duplicates} 条，"
         f"新建概念标注 {result.created_concepts} 个，候选关系 {result.created_relations} 条 → {output}"
     )
-    if args.explorer:
-        from leapgraph.explorer import write_explorer
-
-        explorer = write_explorer(
-            lg,
-            args.explorer,
-            max_nodes=args.max_nodes,
-            max_neighbors=20 if args.max_nodes else 50,
-            max_evidence_per_node=5 if args.max_nodes else 12,
-        )
-        print(f"思维探索器已重新生成 → {explorer}")
     return 0
 
 
@@ -684,7 +657,6 @@ HANDLERS = {
     "demo": cmd_demo,
     "ingest": cmd_ingest,
     "mind": cmd_mind,
-    "explore": cmd_explore,
     "feedback-import": cmd_feedback_import,
 }
 

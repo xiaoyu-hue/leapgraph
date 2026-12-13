@@ -45,14 +45,14 @@ _path = Path(_args[0]).expanduser()
 if not _path.is_file():
     sys.exit(
         f"找不到标注文件：{_path}\n"
-        "（请确认已从 benchmark/label.html 点「导出 labels.json」下载，并把路径写对）"
+        "（请确认人工复核结果已整理为 labels.json，并把路径写对）"
     )
 try:
     _raw = json.loads(_path.read_text(encoding="utf-8"))
 except json.JSONDecodeError as exc:
     sys.exit(f"标注文件不是合法 JSON：{_path}（{exc}）")
 if not isinstance(_raw, dict) or "labels" not in _raw:
-    sys.exit(f"标注文件缺少 labels 字段：{_path}（应来自 benchmark/label.html 的导出）")
+    sys.exit(f"标注文件缺少 labels 字段：{_path}（应来自人工复核结果）")
 labels = _raw["labels"]
 
 METHODS = ["npmi", "ppr", "ppr_pen", "routed", "random"]

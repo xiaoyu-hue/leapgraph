@@ -159,8 +159,7 @@ P@10 衡量的是「推荐得准不准」，回答不了另一个问题：`find_
 
 ```bash
 python3 benchmark/cycle_exp_sample.py    # 采样 → cycle_exp_items.json + cycle_exp_key.json
-python3 benchmark/make_cycle_page.py     # 生成 offline 页面 → cycle_exp.html
-open benchmark/cycle_exp.html            # 盲评，进度存浏览器本地，导出 cycle-exp-answers.json
+# 人工盲评后将答案整理为 cycle-exp-answers.json
 python3 benchmark/cycle_exp_score.py cycle-exp-answers.json
 ```
 
@@ -175,8 +174,8 @@ python3 benchmark/cycle_exp_score.py cycle-exp-answers.json
 现在 `annotation_source.json` 里有第二批 19 个种子、408 个词对的候选列表；`ai_prelabel.json` 是 AI 依据原文给出的预标注（158 个判 1，占 38.7%），**它是起点不是结论**。要得到可用数字：
 
 ```bash
-open benchmark/label.html          # 1. 人工复核，进度存浏览器本地
-                                   # 2. 页面导出 heldout-labels.json
+# 1. 人工复核 annotation_source.json 与 ai_prelabel.json
+# 2. 将复核结果整理为 heldout-labels.json
 python3 benchmark/score.py heldout-labels.json   # 3. 计分
 ```
 

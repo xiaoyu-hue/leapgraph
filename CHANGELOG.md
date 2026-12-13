@@ -4,6 +4,13 @@
 
 格式遵循 [Keep a Changelog 1.1.0](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循[语义化版本 2.0.0](https://semver.org/lang/zh-CN/spec/v2.0.0.html)。每条变更按类型归类：新增（Added）、变更（Changed）、修复（Fixed）、废弃（Deprecated）、移除（Removed）、安全（Security）。版本按时间倒序排列。
 
+## [Unreleased]
+
+### 变更
+
+- 移除探索器与 HTML 生成器：删除 `explorer.py`、`explore` 命令、反馈导入后的页面重生成参数，以及 benchmark 标注页生成脚本；仓库不再包含或生成 HTML/HTM 文件。作者反馈 JSON 导入保留。
+- 重写 README：按适用范围、安装、快速开始、功能、API、命令行、数据格式、算法、评测、限制、隐私边界与许可重新组织；删除重复说明和未经限定的效果表述，补齐研究、软件、数据与语料致谢。
+
 ## [0.13.0] - 2026-12-13
 
 ### 新增

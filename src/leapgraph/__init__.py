@@ -51,7 +51,6 @@ from leapgraph.io.ingest import (
     normalize_fullwidth,
     strip_appendix,
 )
-from leapgraph.explorer import explorer_data, render_explorer, write_explorer
 from leapgraph.io.serialize import VersionMismatchError
 from leapgraph.thinking import (
     ConceptAnnotation,
@@ -107,9 +106,6 @@ __all__ = [
     "FeedbackRecord",
     "OpenLoop",
     "ThinkingState",
-    "explorer_data",
-    "render_explorer",
-    "write_explorer",
     "CorpusError",
     "VersionMismatchError",
     "IngestError",
