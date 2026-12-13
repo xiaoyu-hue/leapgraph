@@ -106,6 +106,7 @@ QUALITY_STOPWORDS: frozenset[str] = frozenset("""
 是不是 说成 处处 时刻 全程 意思 方式 干嘛 只求 实际 不够 无法 不会
 学会 思考 告诫 犯错误 犯错 兄弟 恶心 不想 放弃 阻碍 干扰 制定 出发
 帮助 完整 创造 努力 正确 活跃 脏话 乘以 我心 不唐 贪多 virtue LED
+能理 确后 问谈 头脑 无脑 真好玩 好玩 摆在 静音 可换 来源 建立 记住
 """.split())
 
 
@@ -503,3 +504,36 @@ def ingest_file_records(
     return build_episode_records(
         text, params, tokenizer, source=str(p), source_kind=source_kind
     )
+
+
+def suggest_aliases(records: Iterable[EpisodeRecord], *, limit: int = 50) -> tuple[tuple[str, str, float], ...]:
+    """建议疑似别名概念对，只建议、不自动合并。
+
+    依据是共享字符比例与共同邻居比例。返回
+    ``(概念A, 概念B, 分数)``，分数越高越值得人工确认。
+    """
+    from collections import Counter, defaultdict
+    counts: Counter[str] = Counter()
+    neighbors: dict[str, set[str]] = defaultdict(set)
+    for record in records:
+        concepts = tuple(dict.fromkeys(record.concepts))
+        counts.update(concepts)
+        for concept in concepts:
+            neighbors[concept].update(c for c in concepts if c != concept)
+    all_concepts = sorted(counts)
+    suggestions: list[tuple[str, str, float]] = []
+    for i, left in enumerate(all_concepts):
+        for right in all_concepts[i + 1:]:
+            if left in right or right in left:
+                char_score = min(len(left), len(right)) / max(len(left), len(right))
+            else:
+                shared = len(set(left) & set(right))
+                char_score = shared / max(len(set(left)), len(set(right))) if shared else 0.0
+            if char_score < 0.5:
+                continue
+            union = neighbors[left] | neighbors[right]
+            neighbor_score = len(neighbors[left] & neighbors[right]) / len(union) if union else 0.0
+            score = round(0.65 * char_score + 0.35 * neighbor_score, 6)
+            if score >= 0.45:
+                suggestions.append((left, right, score))
+    return tuple(sorted(suggestions, key=lambda x: (-x[2], x[0], x[1]))[:limit])

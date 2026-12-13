@@ -4,6 +4,15 @@
 
 格式遵循 [Keep a Changelog 1.1.0](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循[语义化版本 2.0.0](https://semver.org/lang/zh-CN/spec/v2.0.0.html)。每条变更按类型归类：新增（Added）、变更（Changed）、修复（Fixed）、废弃（Deprecated）、移除（Removed）、安全（Security）。版本按时间倒序排列。
 
+## [0.15.0] - 2026-12-13
+
+### 新增
+
+- 概念抽取升级：质量过滤新增碎片词与场景噪声词；新增 `suggest_aliases()`，按共享字符与共同邻居建议疑似别名，只建议、不自动合并。
+- CLI 补齐 `complete`、`explain` 来源参数，新增 `alias-suggest` 命令。
+- 来源视图扩展到全部查询入口：`diffuse()`、`related_evidence()`、`complete()`、`explain()`、`cycles()` 与 `open_loops()` 均支持 `include_sources` / `exclude_sources`；CLI 的 `walk`、`cycles`、`diffuse` 与 `related` 一样支持 `--include-source` / `--exclude-source`。
+- 查询时来源视图：`source_view(include=..., exclude=...)` 从原始证据片段重建子图，不修改原图；`related()`、`walk()` 支持 `include_sources` / `exclude_sources`，CLI `related` 支持 `--include-source` / `--exclude-source`。
+
 ## [0.14.0] - 2026-12-13
 
 ### 新增

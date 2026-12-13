@@ -10,7 +10,7 @@ LeapGraph 是一个 Python 概念关联算法库。它从概念共现片段中�
 [![Code license](https://img.shields.io/badge/code-PolyForm%20Noncommercial%201.0.0-orange.svg)](LICENSE)
 [![Docs license](https://img.shields.io/badge/docs-CC%20BY--NC%204.0-orange.svg)](LICENSE-DOCS)
 
-当前版本：`0.14.0`。
+当前版本：`0.15.0`。
 
 ## 目录
 
@@ -80,7 +80,7 @@ leapgraph --version
 预期输出：
 
 ```text
-leapgraph 0.14.0
+leapgraph 0.15.0
 ```
 
 ## 快速开始
@@ -99,6 +99,7 @@ pip install "leapgraph[ingest]"
 leapgraph ingest -i notes.txt -o episodes.json
 leapgraph learn -i episodes.json -o graph.json
 leapgraph related -g graph.json -s 月色 -k 10 --show-support
+leapgraph related -g graph.json -s 系统 --exclude-source product
 leapgraph walk -g graph.json -s 月色 -n 10 -t 1.0 --seed 42
 leapgraph cycles -g graph.json --max-length 4
 ```
@@ -151,6 +152,7 @@ leapgraph learn -i episodes.json -o graph.json --profile small
 ### 个人材料与作者反馈
 
 - `source_kind` 区分 `notes`、`chat`、`list`、`product`、`research` 等来源层；
+- 查询时来源视图：`related()`、`walk()`、`diffuse()`、`related_evidence()`、`complete()`、`explain()`、`cycles()` 与 `open_loops()` 均可传 `include_sources` / `exclude_sources`，只用指定来源层的证据片段重建子图查询，不修改原图；CLI 对应 `--include-source` / `--exclude-source`；
 - 别名映射将地区词、同义词或作者自己的别称归一为规范概念；
 - 概念可标注为核心、层级、原则、边界、风险、成本、行动、反馈、问题或迁移等角色；
 - 关系区分 `candidate`、`confirmed`、`rejected` 和 `pending` 状态；

@@ -51,6 +51,12 @@ def _non_negative_int(raw: str) -> int:
     return value
 
 
+def _add_source_args(parser: argparse.ArgumentParser) -> None:
+    """给查询子命令加上来源视图参数，与 related 保持一致。"""
+    parser.add_argument("--include-source", action="append", default=None, help="只看指定来源层，可重复")
+    parser.add_argument("--exclude-source", action="append", default=None, help="排除指定来源层，可重复")
+
+
 # 内置演示数据（demo 子命令使用，不依赖外部文件）
 DEMO_EPISODES = [
     ["月色", "思念", "中秋", "烧烤"],
@@ -145,10 +151,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--allow-backtrack", action="store_true",
         help="允许立即回到上一个节点；默认避免，除非它是唯一邻居",
     )
+    _add_source_args(p_walk)
 
     p_cycles = sub.add_parser("cycles", help="枚举图中的闭环")
     p_cycles.add_argument("-g", "--graph", required=True, help="图 JSON 文件")
     p_cycles.add_argument("--max-length", type=int, default=6, help="最大环长度，默认 6")
+    _add_source_args(p_cycles)
 
     p_diffuse = sub.add_parser("diffuse", help="从种子扩散，输出全图相关度排序")
     p_diffuse.add_argument("-g", "--graph", required=True, help="图 JSON 文件")
@@ -164,10 +172,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_diffuse.add_argument(
         "--include-seeds", action="store_true", help="结果中包含种子本身（默认剔除）"
     )
+    _add_source_args(p_diffuse)
 
     p_related = sub.add_parser("related", help="查询与某概念最相关的概念")
     p_related.add_argument("-g", "--graph", required=True, help="图 JSON 文件")
     p_related.add_argument("-s", "--seed", required=True, help="种子概念")
+    _add_source_args(p_related)
     p_related.add_argument("-k", "--top", type=_non_negative_int, default=10, help="输出前 k 名，默认 10，不可为负")
     p_related.add_argument(
         "--damping", type=float, default=RelatedParams().damping,
@@ -194,12 +204,18 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_complete.add_argument("-k", "--top", type=_non_negative_int, default=10, help="输出前 k 名")
     p_complete.add_argument("--show-support", action="store_true", help="显示支撑片段")
+    _add_source_args(p_complete)
 
     p_explain = sub.add_parser("explain", help="查看两个概念的支撑片段")
     p_explain.add_argument("-g", "--graph", required=True, help="图 JSON 文件")
     p_explain.add_argument("-s", "--seed", required=True, help="种子概念")
     p_explain.add_argument("-c", "--candidate", required=True, help="候选概念")
     p_explain.add_argument("-k", "--top", type=_non_negative_int, default=3, help="最多显示片段数")
+    _add_source_args(p_explain)
+
+    p_alias = sub.add_parser("alias-suggest", help="建议疑似别名概念对，只建议不合并")
+    p_alias.add_argument("-g", "--graph", required=True, help="图 JSON 文件")
+    p_alias.add_argument("-k", "--top", type=_non_negative_int, default=20, help="输出前 k 条")
 
     sub.add_parser("demo", help="用内置数据跑通全流程")
 
@@ -348,7 +364,7 @@ def cmd_walk(args: argparse.Namespace) -> int:
         seed=args.seed,
         avoid_backtrack=not args.allow_backtrack,
         repeat_penalty=args.repeat_penalty,
-    ))
+    ), include_sources=args.include_source, exclude_sources=args.exclude_source)
     print(" → ".join(result.path))
     for i, step in enumerate(result.steps, 1):
         probs = ", ".join(f"{n}={p:.3f}" for n, p in step.candidates.items())
@@ -358,7 +374,7 @@ def cmd_walk(args: argparse.Namespace) -> int:
 
 def cmd_cycles(args: argparse.Namespace) -> int:
     lg = LeapGraph.load(args.graph)
-    cycles = lg.cycles(args.max_length)
+    cycles = lg.cycles(args.max_length, include_sources=args.include_source, exclude_sources=args.exclude_source)
     if not cycles:
         print("未发现闭环")
     else:
@@ -370,7 +386,7 @@ def cmd_cycles(args: argparse.Namespace) -> int:
 
 def cmd_diffuse(args: argparse.Namespace) -> int:
     lg = LeapGraph.load(args.graph)
-    result = lg.diffuse(args.seed, DiffusionParams(damping=args.damping))
+    result = lg.diffuse(args.seed, DiffusionParams(damping=args.damping), include_sources=args.include_source, exclude_sources=args.exclude_source)
     seeds = "、".join(args.seed)
     rank = 1
     for node, score in result.top(args.top, exclude_seeds=not args.include_seeds):
@@ -411,7 +427,7 @@ def cmd_related(args: argparse.Namespace) -> int:
     lg = LeapGraph.load(args.graph)
     params = RelatedParams(damping=args.damping, tol=args.tol)
     if args.evidence or args.show_support:
-        evidence_result = lg.related_evidence(args.seed, params)
+        evidence_result = (lg.source_view(args.include_source,args.exclude_source) if args.include_source or args.exclude_source else lg).related_evidence(args.seed, params)
         for rank, item in enumerate(evidence_result.top(args.top), 1):
             print(f"{rank:>3}. {item.concept:<12} {item.score:.6f}")
             if args.show_support:
@@ -422,7 +438,7 @@ def cmd_related(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 0
-    result = lg.related(args.seed, params)
+    result = lg.related(args.seed, params, include_sources=args.include_source, exclude_sources=args.exclude_source)
     for rank, (node, score) in enumerate(result.top(args.top), 1):
         print(f"{rank:>3}. {node:<12} {score:.6f}")
     print(
@@ -435,7 +451,7 @@ def cmd_related(args: argparse.Namespace) -> int:
 
 def cmd_complete(args: argparse.Namespace) -> int:
     lg = LeapGraph.load(args.graph)
-    result = lg.complete(args.seed)
+    result = lg.complete(args.seed, include_sources=args.include_source, exclude_sources=args.exclude_source)
     for rank, item in enumerate(result.top(args.top), 1):
         print(f"{rank:>3}. {item.concept:<12} {item.score:.6f}")
         if args.show_support:
@@ -449,11 +465,19 @@ def cmd_complete(args: argparse.Namespace) -> int:
 
 def cmd_explain(args: argparse.Namespace) -> int:
     lg = LeapGraph.load(args.graph)
-    support = lg.explain(args.seed, args.candidate, support_limit=args.top)
+    support = lg.explain(args.seed, args.candidate, support_limit=args.top, include_sources=args.include_source, exclude_sources=args.exclude_source)
     if not support:
         print("没有同时包含两个概念的直接支撑片段")
         return 0
     _print_support(support)
+    return 0
+
+
+def cmd_alias_suggest(args: argparse.Namespace) -> int:
+    from leapgraph.io.ingest import suggest_aliases
+    lg = LeapGraph.load(args.graph)
+    for left, right, score in suggest_aliases(lg.records, limit=args.top):
+        print(f"{left} <-> {right}  {score:.3f}")
     return 0
 
 
@@ -659,6 +683,7 @@ HANDLERS = {
     "ingest": cmd_ingest,
     "mind": cmd_mind,
     "feedback-import": cmd_feedback_import,
+    "alias-suggest": cmd_alias_suggest,
 }
 
 

@@ -232,6 +232,34 @@ class LeapGraph:
         records = load_episode_records(path)
         return cls.from_records(records, params)
 
+    def source_view(
+        self,
+        include: Iterable[str] | None = None,
+        exclude: Iterable[str] | None = None,
+    ) -> LeapGraph:
+        """返回只包含指定来源层的查询视图，不修改原图。
+
+        include 与 exclude 不能同时使用。视图从原始证据片段重新学习，
+        因此被排除来源独有的概念和边不会进入结果；作者反馈与思维
+        标注会保留。没有证据片段的旧图不能建立来源视图。
+        """
+        if include is not None and exclude is not None:
+            raise ValueError("include 与 exclude 不能同时使用")
+        if not self.records:
+            raise EvidenceError("当前图没有证据片段，不能建立来源视图")
+        include_set = set(include) if include is not None else None
+        exclude_set = set(exclude or ())
+        records = tuple(
+            record for record in self.records
+            if (include_set is None or (record.source_kind or "unspecified") in include_set)
+            and (record.source_kind or "unspecified") not in exclude_set
+        )
+        if not records:
+            raise ValueError("来源视图为空：没有符合条件的证据片段")
+        view = LeapGraph.from_records(records, self.params)
+        view.thinking = ThinkingState.from_dict(self.thinking.to_dict())
+        return view
+
     def _feedback_graph(self):
         if not self.thinking.relations:
             return self.graph
@@ -244,14 +272,31 @@ class LeapGraph:
             graph.add_edge(edge.source, edge.target, weight, edge.cooccurrence)
         return graph
 
-    def walk(self, start: str, params: WalkParams | None = None) -> WalkResult:
+    def walk(
+        self,
+        start: str,
+        params: WalkParams | None = None,
+        *,
+        include_sources: Iterable[str] | None = None,
+        exclude_sources: Iterable[str] | None = None,
+    ) -> WalkResult:
         """从起点执行带温度的随机游走；反馈权重会影响候选概率。"""
         params = params or WalkParams()
+        if include_sources is not None or exclude_sources is not None:
+            return self.source_view(include_sources, exclude_sources).walk(start, params)
         self._require_node(start)
         return random_walk(self._feedback_graph(), start, params)
 
-    def cycles(self, max_length: int = 6) -> list[tuple[str, ...]]:
-        """枚举图中的简单环。"""
+    def cycles(
+        self,
+        max_length: int = 6,
+        *,
+        include_sources: Iterable[str] | None = None,
+        exclude_sources: Iterable[str] | None = None,
+    ) -> list[tuple[str, ...]]:
+        """枚举图中的简单环；可只看指定来源层构成的环。"""
+        if include_sources is not None or exclude_sources is not None:
+            return self.source_view(include_sources, exclude_sources).cycles(max_length)
         return find_cycles(self.graph, max_length)
 
     def diffuse(
@@ -259,10 +304,15 @@ class LeapGraph:
         seeds: str | list[str],
         params: DiffusionParams | None = None,
         backend: str | None = None,
+        *,
+        include_sources: Iterable[str] | None = None,
+        exclude_sources: Iterable[str] | None = None,
     ) -> DiffusionResult:
         """从种子出发做个性化 PageRank，返回全图相关度排序。"""
+        if include_sources is not None or exclude_sources is not None:
+            return self.source_view(include_sources, exclude_sources).diffuse(seeds, params, backend)
         params = params or DiffusionParams()
-        return diffuse(self.graph, seeds, params, backend)
+        return diffuse(self._feedback_graph(), seeds, params, backend)
 
     def related(
         self,
@@ -272,12 +322,19 @@ class LeapGraph:
         *,
         use_evidence: bool = False,
         evidence_params: EvidenceParams | None = None,
+        include_sources: Iterable[str] | None = None,
+        exclude_sources: Iterable[str] | None = None,
     ) -> RelatedResult:
         """查询与某个概念最相关的概念。
 
         默认保持 v0.10.0 的双路融合。use_evidence=True 时把证据二部图
         排名作为第三路信号；需要支撑片段时用 related_evidence()。
         """
+        if include_sources is not None or exclude_sources is not None:
+            return self.source_view(include_sources, exclude_sources).related(
+                seed, params, backend,
+                use_evidence=use_evidence, evidence_params=evidence_params,
+            )
         self._require_node(seed)
         if not use_evidence:
             result = related_nodes(self._feedback_graph(), seed, params, backend)
@@ -304,8 +361,13 @@ class LeapGraph:
         params: RelatedParams | None = None,
         evidence_params: EvidenceParams | None = None,
         support_limit: int = 3,
+        *,
+        include_sources: Iterable[str] | None = None,
+        exclude_sources: Iterable[str] | None = None,
     ) -> EvidenceResult:
         """证据增强的相关概念查询，返回支撑片段。"""
+        if include_sources is not None or exclude_sources is not None:
+            return self.source_view(include_sources, exclude_sources).related_evidence(seed, params, evidence_params, support_limit)
         self._require_node(seed)
         return self.evidence.related(seed, params, evidence_params, support_limit)
 
@@ -314,8 +376,13 @@ class LeapGraph:
         cues: str | Sequence[str],
         evidence_params: EvidenceParams | None = None,
         support_limit: int = 3,
+        *,
+        include_sources: Iterable[str] | None = None,
+        exclude_sources: Iterable[str] | None = None,
     ) -> EvidenceResult:
         """多线索联想补全：证据图 + Hopfield 模式补全。"""
+        if include_sources is not None or exclude_sources is not None:
+            return self.source_view(include_sources, exclude_sources).complete(cues, evidence_params, support_limit)
         cue_tuple = (cues,) if isinstance(cues, str) else tuple(cues)
         for cue in cue_tuple:
             self._require_node(cue)
@@ -350,8 +417,13 @@ class LeapGraph:
         seed: str,
         candidate: str,
         support_limit: int = 3,
+        *,
+        include_sources: Iterable[str] | None = None,
+        exclude_sources: Iterable[str] | None = None,
     ) -> tuple[EpisodeRecord, ...]:
         """返回同时包含 seed 与 candidate 的支撑片段。"""
+        if include_sources is not None or exclude_sources is not None:
+            return self.source_view(include_sources, exclude_sources).explain(seed, candidate, support_limit)
         self._require_node(seed)
         self._require_node(candidate)
         return self.evidence.support((seed,), candidate, support_limit)
@@ -523,8 +595,19 @@ class LeapGraph:
             count += 1
         return count
 
-    def open_loops(self) -> tuple[OpenLoop, ...]:
-        """检测原则无行动、风险无对策、问题无反馈等未闭合结构。"""
+    def open_loops(
+        self,
+        *,
+        include_sources: Iterable[str] | None = None,
+        exclude_sources: Iterable[str] | None = None,
+    ) -> tuple[OpenLoop, ...]:
+        """检测原则无行动、风险无对策、问题无反馈等未闭合结构。
+
+        指定来源层时，只用该视图的图与证据片段判断；思维标注保留，
+        因此只在被排除来源中得到支撑的结构会在视图中显现为未闭合。
+        """
+        if include_sources is not None or exclude_sources is not None:
+            return self.source_view(include_sources, exclude_sources).open_loops()
         return self.thinking.open_loops(self.graph, self.records)
 
     def save(self, path: str | Path) -> None:

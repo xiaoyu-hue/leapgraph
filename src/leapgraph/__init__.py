@@ -48,6 +48,7 @@ from leapgraph.io.ingest import (
     build_episodes,
     ingest_file,
     ingest_file_records,
+    suggest_aliases,
     normalize_fullwidth,
     strip_appendix,
 )
@@ -65,10 +66,11 @@ from leapgraph.thinking import (
     ThinkingState,
 )
 
-__version__ = "0.14.0"
+__version__ = "0.15.0"
 
 __all__ = [
     "ingest_file_records",
+    "suggest_aliases",
     "build_episode_records",
     "EvidenceIndex",
     "EvidenceError",
