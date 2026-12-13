@@ -97,6 +97,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_ingest.add_argument("--stopwords", help="自定义停用词文件，每行一个，追加到内置表")
     p_ingest.add_argument("--userdict", help="jieba 自定义词典，按行填写领域术语")
+    p_ingest.add_argument(
+        "--script", choices=["simplified", "none"], default="simplified",
+        help="简繁归一：simplified 默认转简体合并概念，none 保留原字形",
+    )
+    p_ingest.add_argument(
+        "--no-hmm", action="store_true",
+        help="关闭 jieba HMM 未知词识别，摄入更快但未知专名更易切碎",
+    )
 
     p_walk = sub.add_parser("walk", help="从起点执行带温度的跳跃")
     p_walk.add_argument("-g", "--graph", required=True, help="图 JSON 文件")
@@ -223,6 +231,8 @@ def cmd_ingest(args: argparse.Namespace) -> int:
         stopwords=stopwords,
         userdict=args.userdict,
         strip_appendix=not args.keep_appendix,
+        normalize_script=args.script,
+        hmm=not args.no_hmm,
     )
     records = ingest_file_records(args.input, params)
     episodes = [list(record.concepts) for record in records]
@@ -248,6 +258,8 @@ def cmd_ingest(args: argparse.Namespace) -> int:
             "source": str(args.input),
             "unit": args.unit,
             "use_pos": not args.no_pos,
+            "normalize_script": args.script,
+            "hmm": not args.no_hmm,
             "episode_count": len(episodes),
             "concept_count": len(concepts),
         },

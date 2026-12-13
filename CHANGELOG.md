@@ -4,6 +4,22 @@
 
 格式遵循 [Keep a Changelog 1.1.0](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循[语义化版本 2.0.0](https://semver.org/lang/zh-CN/spec/v2.0.0.html)。每条变更按类型归类：新增（Added）、变更（Changed）、修复（Fixed）、废弃（Deprecated）、移除（Removed）、安全（Security）。版本按时间倒序排列。
 
+## [0.12.0] - 2026-12-13
+
+### 新增
+
+- 公共语料跨语域验证：`benchmark/public_corpus_manifest.json` 固定 28 份百科、文学与历史、技术文档、新闻、日常对话和英文论文材料，逐项记录来源、许可证、固定版本与规范化文本 SHA-256；`benchmark/public_corpus_eval.py` 下载到本地忽略目录后评测 related、证据支撑与 walk，原始文本不随仓库分发。结果见 `benchmark/RESULTS.md` 与 `benchmark/public_corpus_results.json`。
+- 简繁归一与摄入速度对照：`benchmark/ingest_variants_eval.py` 比较 baseline、OpenCC t2s、关闭 jieba HMM 与两者组合。简繁归一合并百科 478 组、新闻 49 组、对话 918 组别名，繁体或简繁混排摄入提速约 11–21 倍；关闭 HMM 虽更快，但单字概念和专名切碎明显增加。
+
+### 变更
+
+- 默认停用词表新增英文功能词与繁体/文言功能词，英文停用词按大小写不敏感匹配，避免 `The/and/於/會` 等词成为跨语域枢纽。鲁迅基准图随之由 5,175 节点 / 26,921 边变为 5,172 节点 / 26,924 边，健康度基准同步更新。
+- 文本摄入默认用 OpenCC t2s 把分词输入转为简体，概念统一为简体，证据原文保留原字形；`IngestParams(normalize_script="none")` 或 CLI `--script none` 可关闭。`[ingest]` 新增 opencc-py，核心库仍零依赖。jieba HMM 默认保留，`IngestParams(hmm=False)` 或 CLI `--no-hmm` 提供快速摄入模式。
+
+### 测试
+
+- 新增 10 项：英文与繁体功能词过滤、公共语料清单六语域与许可证/哈希完整性、Markdown 清洗、文本规范化、简繁概念合并、证据原文保留、关闭归一、非法归一模式、关闭 HMM 与 CLI 快速摄入。全量 301 项通过，mypy 对 20 个源文件检查通过。
+
 ## [0.11.0] - 2026-12-13
 
 ### 新增

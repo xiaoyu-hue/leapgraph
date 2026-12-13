@@ -13,6 +13,8 @@ python3 benchmark/eval_auto.py                  # 全自动评测：留出语料
 python3 benchmark/walk_eval.py                  # 跳跃评测：重复率、回头率与边权消融
 python3 benchmark/stage01_eval.py               # 阶段0+1：证据图、AA/RA、Hopfield 消融
 python3 benchmark/swow_eval.py --data SWOW-ZH23.zip  # 本地 SWOW-ZH 外部联想基准
+python3 benchmark/public_corpus_eval.py --download --json benchmark/public_corpus_results.json  # 0.12 公共语料跨语域验证
+python3 benchmark/ingest_variants_eval.py --json benchmark/ingest_variants_results.json  # 简繁归一 × jieba HMM 对照
 python3 benchmark/score.py labels.json          # 标注完成后计分（现在没有 labels.json）
 ```
 
@@ -42,6 +44,14 @@ python3 benchmark/eval_auto.py --min-positives 3 --per-layer 0   # 入题门槛�
 
 `swow_eval.py` 读取使用者本地下载的 SWOW-ZH23 数据，ZIP 内优先使用 R123 聚合强度表。官方数据为 CC BY-NC-ND 3.0，下载需同意协议，本仓库不分发数据，本地数据目录已被 Git 忽略。鲁迅语料与现代普通话自由联想存在语域偏移，结果必须连同 cue/response 覆盖率一起看；2026-12-13 结果见 [RESULTS.md](RESULTS.md) 与 `swow_results.json`。
 
+## 0.12 公共语料跨语域验证
+
+`public_corpus_eval.py` 使用 `public_corpus_manifest.json` 中固定的 28 份公共材料，覆盖百科、文学与历史、技术文档、新闻、日常对话和英文论文。清单记录来源、许可证、固定修订版或提交、规范化文本 SHA-256；原始文本只下载到已被 Git 忽略的 `benchmark/data/public/`，不随仓库分发。ACL PDF 提取需要系统工具 `pdftotext`（poppler-utils）。
+
+每类材料合并建图，统一按段落切分、单片段最多 20 个概念。偶数片段训练、奇数片段留出，留出片段中共现至少两次的概念作为自动真值，报告 P@10、MRR、Hub@10、证据支撑覆盖率和 20 步 walk 重复率。自动真值只衡量共现找回，不等于人工语义相关性；新闻样本只有 1 个合格种子，该类 P@10 不作结论。2026-12-13 结果见 [RESULTS.md](RESULTS.md) 与 `public_corpus_results.json`。
+
+`ingest_variants_eval.py` 在同一批公共语料与鲁迅语料上比较 baseline、OpenCC t2s 简繁归一、关闭 jieba HMM、两者组合四组摄入方式，报告构建时间、别名组、图结构、P@10 与 walk。结论是简繁归一默认开启，HMM 默认保留、关闭作为快速模式；结果见 `ingest_variants_results.json`。
+
 ## 语料
 
 | 项 | 值 |
@@ -65,20 +75,20 @@ python3 benchmark/eval_auto.py --min-positives 3 --per-layer 0   # 入题门槛�
 | `min_cooccurrence` | `2` | 只保留共现至少两次的词对 |
 | 用户词典 | `userdict.txt`，90 个人物/地名/术语 | 补 jieba 词典缺的专名，如「阿Q」「闰土」 |
 
-## 基准值（0.6.0）
+## 基准值（0.12 公共语料验证后）
 
 | 指标 | 期望值 |
 |---|---|
 | 片段 | 3,595 |
-| 节点 | 5,175 |
-| 边 | 26,921 |
+| 节点 | 5,172 |
+| 边 | 26,924 |
 | 度中位数 / 均值 / 最大 | 4 / 10.4 / 1,050 |
 | 注释污染率 | 0.006 |
 | 专名覆盖 | 78/90（86.7%） |
 | 叶子占比 | 13.0% |
 | 度最高 1% 节点占比 | 22.1% |
 
-这组数字于 2026-12-02 在 Python 3.11.1 + jieba 0.42.1 上实测，与 0.6.0 发布记录逐项一致。`health.py` 把这组值写成断言，回归时退出码为 2。CI 里有一个独立 job 固定 jieba==0.42.1 跑这两步，建图行为一旦漂移就会让 CI 变红。
+这组数字于 2026-12-13 在 Python 3.12.3 + jieba 0.42.1 上实测。0.12 新增英文与繁体/文言功能词停用词后，鲁迅图由 5,175 节点 / 26,921 边变为 5,172 节点 / 26,924 边；其余健康指标不变。`health.py` 把这组值写成断言，回归时退出码为 2。CI 里有一个独立 job 固定 jieba==0.42.1 跑这两步，建图行为一旦漂移就会让 CI 变红。
 
 ## 规模压测
 

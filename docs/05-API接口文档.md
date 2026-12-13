@@ -7,7 +7,7 @@
 | 版本 | v1.0 |
 | 状态 | 评审稿 |
 | 生效日期 | 2026-12-01 |
-| 适用产品版本 | LeapGraph v0.11.0（历次修订见下） |
+| 适用产品版本 | LeapGraph v0.12.0（历次修订见下） |
 
 ## 修订历史
 
@@ -108,14 +108,20 @@ class IngestParams:
     max_terms: int = 0                           # 0 表示不限制
     stopwords: frozenset[str] = DEFAULT_STOPWORDS
     userdict: str | None = None
+    strip_appendix: bool = True
+    normalize_script: str = "simplified"  # simplified | none
+    hmm: bool = True
 ```
 
 - `unit`：片段切分单位。`sentence` 按句末标点与换行切；`paragraph` 按空行切。
 - `min_length`：词长下限。默认 1，保留"月""愁"这类单字实词。
 - `use_pos`：是否按词性白名单过滤（名词、动词、形容词、成语、习用语、时间词、处所词、英文）。
 - `max_terms`：单片段词数上限，超出时按 25% 重叠的窗口切分。
-- `stopwords`：停用词集合，与内置表合并后生效。
-- `userdict`：jieba 自定义词典路径，每行 `词 [词频] [词性]`；仅默认分词器使用。
+- `stopwords`：停用词集合，与内置表合并后生效。内置表包含简体、繁体/文言与英文功能词；英文词按大小写不敏感匹配。
+- `userdict`：jieba 自定义词典路径，每行 `词 [词频] [词性]`；仅默认分词器使用，默认简繁归一时应使用简体词形。
+- `strip_appendix`：是否剥离文末注释区，默认开启。
+- `normalize_script`：`simplified` 默认用 OpenCC t2s 在分词前转简体，证据原文不变；`none` 保留原字形。
+- `hmm`：是否启用 jieba HMM 未知词识别，默认开启；关闭更快但未知专名更易切碎，仅默认分词器使用。
 
 ### 2.6 DiffusionParams（v0.4.0 新增）
 
@@ -531,7 +537,8 @@ leapgraph demo
 ```bash
 leapgraph ingest -i notes.txt -o episodes.json \
   [--unit sentence|paragraph] [--no-pos] [--min-length 1] \
-  [--max-terms 0] [--stopwords stop.txt] [--userdict dict.txt]
+  [--max-terms 0] [--stopwords stop.txt] [--userdict dict.txt] \
+  [--script simplified|none] [--no-hmm]
 ```
 
 - `--unit`：切分单位，默认 `sentence`。
@@ -540,7 +547,9 @@ leapgraph ingest -i notes.txt -o episodes.json \
 - `--max-terms`：单片段词数上限，默认 0 不限；长文建议 20。
 - `--stopwords`：追加停用词文件，每行一个。
 - `--userdict`：jieba 自定义词典，补充领域术语。
-- 输出含 `episodes` 与 `meta`（`source`、`unit`、`use_pos`、`episode_count`、`concept_count`）；`learn` 只读 `episodes`。
+- `--script`：简繁归一模式，默认 `simplified`；`none` 保留原字形。
+- `--no-hmm`：关闭 jieba HMM 未知词识别，快速摄入模式。
+- 输出含 `episodes` 与 `meta`（`source`、`unit`、`use_pos`、`normalize_script`、`hmm`、`episode_count`、`concept_count`）；`learn` 只读 `episodes`。
 - 未提取到任何片段时输出提示并返回退出码 2。
 
 ## 5. 异常类型
@@ -591,7 +600,7 @@ for cycle in lg.cycles(max_length=6):
 ```
 
 
-## 证据层 API（未发布）
+## 证据层 API（v0.11.0）
 
 - `LeapGraph.from_text(text, params=None, ingest_params=None, tokenizer=None, source=None)`：摄入文本、学习语义图并保留片段出处。
 - `LeapGraph.from_records(records, params=None)`：从 `EpisodeRecord` 列表学习。

@@ -46,7 +46,7 @@ from leapgraph.io.ingest import (
 )
 from leapgraph.io.serialize import VersionMismatchError
 
-__version__ = "0.11.0"
+__version__ = "0.12.0"
 
 __all__ = [
     "ingest_file_records",

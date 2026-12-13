@@ -3,8 +3,8 @@
 > 从经验数据中学习概念关联、执行带温度的随机跳跃、并检测闭环的 Python 算法库。核心零依赖，扩散可选加速。
 
 ![Python](https://img.shields.io/badge/Python-3.11%20to%203.15-blue)
-![版本](https://img.shields.io/badge/version-0.11.0-green)
-![测试](https://img.shields.io/badge/tests-291%20passed-brightgreen)
+![版本](https://img.shields.io/badge/version-0.12.0-green)
+![测试](https://img.shields.io/badge/tests-301%20passed-brightgreen)
 ![依赖](https://img.shields.io/badge/core%20deps-none-brightgreen)
 ![CI](https://github.com/xiaoyu-hue/leapgraph/actions/workflows/ci.yml/badge.svg)
 ![代码许可](https://img.shields.io/badge/code-PolyForm%20NC%201.0.0-orange)
@@ -59,7 +59,7 @@ leapgraph cycles -g graph.json --max-length 3
 
 ## 核心能力
 
-- **文本摄入**（`ingest`）：把纯文本切成概念片段——文末注释自动剥离、按句或按段切分、jieba 词性分词、停用词与词性双过滤、片段内去重。分词器可替换，核心库仍零依赖。
+- **文本摄入**（`ingest`）：把纯文本切成概念片段——文末注释自动剥离、按句或按段切分、OpenCC 简繁归一、jieba 词性分词、停用词与词性双过滤、片段内去重。分词器可替换，核心库仍零依赖。
 - **权重学习**：共现统计 + NPMI（归一化点互信息）计算边权，权重落在 [0,1]；只同框一次的偶然搭配不建边。
 - **带温度的跳跃**：按边权与温度采样下一步，默认避免立即回头，并对近期访问过的概念施加衰减惩罚，减少小范围反复打转。温度越低越接近确定性（近似"逻辑"），越高越随机（近似"跳跃"）。可用 `WalkParams(avoid_backtrack=False, repeat_penalty=0)` 恢复旧版纯温度采样。
 - **可解释的每一步**：游走记录每一步所有候选节点的采样概率与实际选择。
@@ -77,7 +77,7 @@ leapgraph cycles -g graph.json --max-length 3
 ```bash
 pip install leapgraph                  # 零依赖，任何环境都能装
 pip install "leapgraph[fast]"          # + numpy/scipy，扩散快约 45 倍
-pip install "leapgraph[ingest]"        # + jieba，从纯文本建图
+pip install "leapgraph[ingest]"        # + jieba/opencc-py，从纯文本建图
 pip install "leapgraph[fast,ingest]"   # 两者都要
 pip install "leapgraph[dev]"           # 开发：测试、覆盖率、类型检查
 ```
@@ -86,7 +86,7 @@ pip install "leapgraph[dev]"           # 开发：测试、覆盖率、类型检
 |---|---|---|---|
 | 默认 | 仅标准库 | 纯 Python | 嵌入式、审计环境、PyPy、Alpine |
 | `[fast]` | numpy + scipy | CSR 稀疏矩阵 | 服务端、批量查询、大图 |
-| `[ingest]` | jieba | 取决于是否另装 `[fast]` | 从中文文本建图 |
+| `[ingest]` | jieba + opencc-py | 取决于是否另装 `[fast]` | 从中文文本建图 |
 
 扩展层是**可选加速**，不是功能前置：没装 numpy/scipy 时 `diffuse()` 自动退回纯 Python，结果一致（归一化分数差在 1e-16 量级），只是慢。返回值的 `backend` 字段会告诉你实际走了哪条路。
 
@@ -95,7 +95,7 @@ pip install "leapgraph[dev]"           # 开发：测试、覆盖率、类型检
 验证安装：
 
 ```bash
-leapgraph --version    # 预期：leapgraph 0.11.0
+leapgraph --version    # 预期：leapgraph 0.12.0
 ```
 
 `leapgraph` 命令由 `[project.scripts]` 注册；若不在 PATH 中，可用 `python -m leapgraph.cli` 等价调用。
@@ -186,7 +186,7 @@ print(lg.explain("月色", "中秋"))
 
 | 子命令 | 作用 | 主要参数 |
 |---|---|---|
-| `ingest` | 从纯文本提取概念片段 | `-i` 输入，`-o` 输出，`--unit` 切分单位，`--no-pos` 关闭词性过滤，`--min-length` 词长下限，`--max-terms` 单片段词数上限，`--keep-appendix` 保留注释，`--stopwords` 追加停用词，`--userdict` 自定义词典 |
+| `ingest` | 从纯文本提取概念片段 | `-i` 输入，`-o` 输出，`--unit` 切分单位，`--no-pos` 关闭词性过滤，`--min-length` 词长下限，`--max-terms` 单片段词数上限，`--keep-appendix` 保留注释，`--stopwords` 追加停用词，`--userdict` 自定义词典，`--script simplified/none` 简繁归一，`--no-hmm` 快速摄入 |
 | `learn` | 学习并保存图 | `-i` 输入，`-o` 输出，`--no-smoothing`，`--min-cooccurrence` 共现下限（默认 2） |
 | `walk` | 带温度跳跃 | `-g` 图，`-s` 起点，`-n` 步数，`-t` 温度，`--seed` 种子，`--repeat-penalty` 重复惩罚，`--allow-backtrack` 允许立即回头 |
 | `cycles` | 枚举闭环 | `-g` 图，`--max-length` 最大环长 |
@@ -306,7 +306,7 @@ print("不完整步骤：", mm.incomplete or "无")
 
 **闭环如何去重**：同一组节点构成的环，无论从哪个节点起、顺时针还是逆时针，都归一化为同一规范序列，只计一次。长度小于 3 的往返不计为环。
 
-**概念如何提取**：文本先按句或按段切开，每段交给 jieba 词性分词，再过三道筛——停用词表、词性白名单（名词、动词、形容词、成语、时间词、处所词、英文）、片内去重。过滤后不足两个概念的片段直接丢弃。三个环节都可配置（`--stopwords`、`--userdict`、`--no-pos`）。
+**概念如何提取**：文本先按句或按段切开，分词输入默认用 OpenCC t2s 转为简体，再交给 jieba 词性分词，过三道筛——停用词表、词性白名单（名词、动词、形容词、成语、时间词、处所词、英文）、片内去重。过滤后不足两个概念的片段直接丢弃。环节可配置（`--stopwords`、`--userdict`、`--no-pos`、`--script none`、`--no-hmm`）；证据原文保留原字形。
 
 ## 数据格式
 
@@ -364,7 +364,7 @@ leapgraph/
 │   ├── service.py           # 应用层：LeapGraph 门面
 │   ├── cli.py               # 适配层：命令行
 │   └── py.typed             # PEP 561 类型标记
-├── tests/                   # 291 项单元测试（含 mind 的 47 项 mock 测试）
+├── tests/                   # 301 项单元测试（含 mind 的 47 项 mock 测试）
 ├── benchmark/               # 可复现基准与规模压测
 ├── .github/workflows/       # CI：3 平台 × 5 版本 + 打包
 ├── docs/                    # 项目文档
@@ -385,11 +385,11 @@ python -m pytest -q --cov=leapgraph --cov-report=term-missing # 覆盖率
 python -m mypy src/leapgraph                                  # 类型检查
 ```
 
-当前：291 项测试通过（安装可选依赖时）（含 mind 扩展 47 项 mock 测试，不联网）。测试覆盖权重学习、温度效应、种子复现、环去重、数据清洗、序列化往返、版本校验、端到端流程、命令行退出码、全角归一、扩散收敛与双后端一致性、相关查询的归一化与排序、mind 算子的 JSON 字段校验、残缺重试、并发编排与缓存等。
+当前：301 项测试通过（安装可选依赖时）（含 mind 扩展 47 项 mock 测试，不联网）。测试覆盖权重学习、温度效应、种子复现、环去重、数据清洗、序列化往返、版本校验、端到端流程、命令行退出码、全角归一、扩散收敛与双后端一致性、相关查询的归一化与排序、mind 算子的 JSON 字段校验、残缺重试、并发编排与缓存等。
 
 ## 性能
 
-扩散是唯一的重计算路径。在当前默认图（5,175 节点、26,921 边，鲁迅小说集）上取 5 个种子实测均值：
+扩散是唯一的重计算路径。在当前默认图（5,172 节点、26,924 边，鲁迅小说集）上取 5 个种子实测均值：
 
 | 后端 | 单次查询 | 相对速度 | 说明 |
 |---|---|---|---|
@@ -407,7 +407,8 @@ python -m mypy src/leapgraph                                  # 类型检查
 - **语料规模门槛**：每对概念至少共现两次才建边。实测 918 字散文只能学出 12–17 条边，图太稀，跳跃会在两三个节点间往返。要有探索价值的图，语料至少万字量级。
 - **精度只有相对数字，没有绝对数字**：0.9.0 起有一套零人工标注的自动评测（`benchmark/eval_auto.py`），用「留出半段语料里真实共现的词」当真值，能稳定比较两次改动谁更好，也能给出 P@10 的数值（当前默认排序 0.465）。但共现真值衡量的是「找回多少真实共现过的词」，不是「语义上有多相关」，对高频词天然有利。要回答「这个算法到底多准」，仍需一份人工标注的验收集（`benchmark/label.html` 复核 + `score.py` 计分）。
 - **概念提取有噪声**：停用词与词性过滤压不住所有泛化词。领域材料建议用 `--stopwords`、`--userdict`，否则"看着""像"这类词会占据图的中心。
-- **分词对古文不友好**：jieba 词典面向现代汉语，"小桥流水"会合并成一个地名。处理诗词或文言需自建词典。
+- **分词对古文不友好**：jieba 词典面向现代汉语，"小桥流水"会合并成一个地名。处理诗词或文言需自建词典。0.12 公共语料验证中，文学与历史类单字概念占比 29.2%，20 步跳跃重复率 0.418，是六类材料中最弱的一类。
+- **短句材料会让图过稀**：0.12 的 10,000 句日常对话形成 997 个节点和 1,529 条边，叶子占比 48.3%；简繁同词已默认合并，但短句共现仍稀疏。新闻短稿也有类似问题，材料太少时联想结果不稳定。
 - **跳跃仍可能重复**：默认反回头与近期重复惩罚只能降低打转概率，不保证路径无重复；小图、叶子节点和稠密三角中仍可能回到旧节点。需要严格无重复路径时，应使用专门的路径搜索，而不是随机游走。
 - **纯 Python 扩散慢**：不装 `[fast]` 时，5,000 节点图单次查询约 0.5 秒；交互式使用建议装 `[fast]`。
 - **跨后端不保证逐位相等**：两条实现数学等价，但浮点累加顺序不同，分数差在 1e-16 量级，同分节点可能换位。需要严格复现时固定 `backend`。
@@ -432,12 +433,13 @@ python -m mypy src/leapgraph                                  # 类型检查
 
 **算法与研究**：PageRank（Brin & Page, 1998）；个性化 PageRank / 重启随机游走（Andersen, Chung & Lang, 2006）；NPMI（Bouma, 2009）；倒数排名融合 Reciprocal Rank Fusion（Cormack, Clarke & Büttcher, 2009）；Adamic-Adar（Adamic & Adar, 2003）与 Resource Allocation（Zhou, Lü & Zhang, 2009）二跳信号；Modern Hopfield Networks（Ramsauer et al., 2021）多线索模式补全；互补学习系统 Complementary Learning Systems（Kumaran, Hassabis & McClelland, 2016）对情景层与语义层分离的启发。
 
-**依赖与工具**：[jieba](https://github.com/fxsjy/jieba)（MIT，中文分词）；[NumPy](https://numpy.org/) 与 [SciPy](https://scipy.org/)（BSD-3-Clause，稀疏矩阵与迭代求解）；[pytest](https://pytest.org/)、[mypy](https://mypy-lang.org/)（测试与类型检查）；[GitHub Actions](https://github.com/features/actions)（多平台持续集成）。
+**依赖与工具**：[jieba](https://github.com/fxsjy/jieba)（MIT，中文分词）；[OpenCC](https://github.com/BYVoid/OpenCC) 与 opencc-py（Apache-2.0，简繁转换）；[NumPy](https://numpy.org/) 与 [SciPy](https://scipy.org/)（BSD-3-Clause，稀疏矩阵与迭代求解）；[pytest](https://pytest.org/)、[mypy](https://mypy-lang.org/)（测试与类型检查）；[GitHub Actions](https://github.com/features/actions)（多平台持续集成）。
 
 **数据**：
 
 - 鲁迅作品已进入公共领域；基准语料快照来自 [Ac-heron/luxun](https://github.com/Ac-heron/luxun)，用于本地效果验证与可复现评测。
 - 中文自由联想外部评测使用 Small World of Words 项目的 SWOW-ZH23 v1.0。感谢 Li, Ding, De Deyne & Cai 及所有参与者。引用：Li, B., Ding, Z., De Deyne, S., & Cai, Q. (2024). *A large-scale database of Mandarin Chinese word associations from the Small World of Words project*. Behavior Research Methods, 57, 34. https://doi.org/10.3758/s13428-024-02513-1。SWOW 数据采用 CC BY-NC-ND 3.0，仅在本地用于非商业研究评测，原始数据不随本仓库分发。
+- 0.12 公共语料验证使用中文维基百科、中文维基文库、中文维基新闻、MDN 中文文档、Vue 中文文档、Tatoeba 普通话例句与 ACL Anthology 论文的固定快照；逐项来源、许可证与哈希见 `benchmark/public_corpus_manifest.json`，原始文本不随本仓库分发。
 - 默认停用词表为项目自建，未引用外部词表。
 
 ## 许可与署名
