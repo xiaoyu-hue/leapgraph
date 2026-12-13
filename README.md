@@ -3,9 +3,8 @@
 > 从经验数据中学习概念关联、执行带温度的随机跳跃、并检测闭环的 Python 算法库。核心零依赖，扩散可选加速。
 
 ![Python](https://img.shields.io/badge/Python-3.11%20to%203.15-blue)
-![版本](https://img.shields.io/badge/version-0.8.1-green)
-![测试](https://img.shields.io/badge/tests-267%20passed-brightgreen)
-![覆盖率](https://img.shields.io/badge/coverage-92%25-brightgreen)
+![版本](https://img.shields.io/badge/version-0.10.0-green)
+![测试](https://img.shields.io/badge/tests-278%20passed-brightgreen)
 ![依赖](https://img.shields.io/badge/core%20deps-none-brightgreen)
 ![CI](https://github.com/xiaoyu-hue/leapgraph/actions/workflows/ci.yml/badge.svg)
 ![代码许可](https://img.shields.io/badge/code-PolyForm%20NC%201.0.0-orange)
@@ -50,7 +49,7 @@ leapgraph cycles -g graph.json --max-length 3
   中秋: 1.000
 
 从月色跳跃 5 步（种子 42）：
-  月色 → 中秋 → 月色 → 思念 → 月色 → 中秋
+  月色 → 中秋 → 思念 → 月色 → 中秋 → 思念
 
 闭环：8 个
   中秋 → 思念 → 月色 → 中秋
@@ -62,7 +61,7 @@ leapgraph cycles -g graph.json --max-length 3
 
 - **文本摄入**（`ingest`）：把纯文本切成概念片段——文末注释自动剥离、按句或按段切分、jieba 词性分词、停用词与词性双过滤、片段内去重。分词器可替换，核心库仍零依赖。
 - **权重学习**：共现统计 + NPMI（归一化点互信息）计算边权，权重落在 [0,1]；只同框一次的偶然搭配不建边。
-- **带温度的跳跃**：按 `exp(边权/温度)` 经 softmax 采样下一步。温度越低越接近确定性（近似"逻辑"），越高越随机（近似"跳跃"）。
+- **带温度的跳跃**：按边权与温度采样下一步，默认避免立即回头，并对近期访问过的概念施加衰减惩罚，减少小范围反复打转。温度越低越接近确定性（近似"逻辑"），越高越随机（近似"跳跃"）。可用 `WalkParams(avoid_backtrack=False, repeat_penalty=0)` 恢复旧版纯温度采样。
 - **可解释的每一步**：游走记录每一步所有候选节点的采样概率与实际选择。
 - **全图相关度排序**：个性化 PageRank（PPR）扩散，给出全图每个节点的相关度与稳定排序；无随机源，同输入必同输出。
 - **相关概念查询**（`related()`）：单一路径——从种子跑全图扩散并按相关度排序，分数归一化、剔除种子，调用方不必判断策略。
@@ -95,7 +94,7 @@ pip install "leapgraph[dev]"           # 开发：测试、覆盖率、类型检
 验证安装：
 
 ```bash
-leapgraph --version    # 预期：leapgraph 0.8.1
+leapgraph --version    # 预期：leapgraph 0.10.0
 ```
 
 `leapgraph` 命令由 `[project.scripts]` 注册；若不在 PATH 中，可用 `python -m leapgraph.cli` 等价调用。
@@ -173,7 +172,7 @@ for node, score in r.top(10):
 |---|---|---|
 | `ingest` | 从纯文本提取概念片段 | `-i` 输入，`-o` 输出，`--unit` 切分单位，`--no-pos` 关闭词性过滤，`--min-length` 词长下限，`--max-terms` 单片段词数上限，`--keep-appendix` 保留注释，`--stopwords` 追加停用词，`--userdict` 自定义词典 |
 | `learn` | 学习并保存图 | `-i` 输入，`-o` 输出，`--no-smoothing`，`--min-cooccurrence` 共现下限（默认 2） |
-| `walk` | 带温度跳跃 | `-g` 图，`-s` 起点，`-n` 步数，`-t` 温度，`--seed` 种子 |
+| `walk` | 带温度跳跃 | `-g` 图，`-s` 起点，`-n` 步数，`-t` 温度，`--seed` 种子，`--repeat-penalty` 重复惩罚，`--allow-backtrack` 允许立即回头 |
 | `cycles` | 枚举闭环 | `-g` 图，`--max-length` 最大环长 |
 | `diffuse` | 全图相关度排序 | `-g` 图，`-s` 种子（可重复），`-k` 前 k 名，`--damping`，`--include-seeds` |
 | `related` | 查询最相关概念 | `-g` 图，`-s` 种子，`-k` 前 k 名，`--damping` |
@@ -280,7 +279,7 @@ print("不完整步骤：", mm.incomplete or "无")
 | 文本摄入 | 把纯文本切成概念片段，是 `learn` 的上游 | `ingest.py` 切分 + 分词 + 过滤 |
 | 联想图 | 节点（概念）与边（关联）构成的结构 | `Graph`、`Edge` |
 | 关联学习 | "一起出现"的概念间建立更强的边 | `learning.py` 共现 + NPMI |
-| 跳跃 | 按边权概率从当前节点走到邻居 | `walking.py` 温度采样 + 随机游走 |
+| 跳跃 | 按边权概率从当前节点走到邻居，默认反回头并惩罚近期重复 | `walking.py` 温度采样 + 访问记忆 |
 | 闭环 | 从一点出发沿边绕回自身的路径 | `cycles.py` 简单环枚举 |
 
 **权重如何学出**：统计每对概念的经验共现次数，用 NPMI 衡量关联强度，权重落在 [0,1]——越倾向于"绑定出现"权重越高。共现次数低于 `min_cooccurrence`（默认 2）的偶然搭配不建边，权重低于 `min_weight` 的边被丢弃，加一平滑避免零概率。
@@ -331,7 +330,7 @@ leapgraph/
 │   ├── model.py             # 数据层：Edge/Graph/参数/结果/异常基类
 │   ├── core/                # 核心算法层（纯函数，不碰文件）
 │   │   ├── learning.py      # 共现 + NPMI 权重学习
-│   │   ├── walking.py       # 温度采样 + 随机游走
+│   │   ├── walking.py       # 温度采样 + 反回头/重复惩罚
 │   │   ├── propagation.py   # PPR 扩散排序
 │   │   ├── relevance.py     # 相关查询（PPR 排序全图）
 │   │   └── cycles.py        # 环枚举 + 规范化去重
@@ -347,7 +346,7 @@ leapgraph/
 │   ├── service.py           # 应用层：LeapGraph 门面
 │   ├── cli.py               # 适配层：命令行
 │   └── py.typed             # PEP 561 类型标记
-├── tests/                   # 267 项单元测试（含 mind 的 47 项 mock 测试）
+├── tests/                   # 278 项单元测试（含 mind 的 47 项 mock 测试）
 ├── benchmark/               # 可复现基准与规模压测
 ├── .github/workflows/       # CI：3 平台 × 5 版本 + 打包；Publish：tag 触发
 ├── docs/                    # 项目文档
@@ -368,7 +367,7 @@ python -m pytest -q --cov=leapgraph --cov-report=term-missing # 覆盖率
 python -m mypy src/leapgraph                                  # 类型检查
 ```
 
-当前：264 项测试通过、7 项跳过（含 mind 扩展 47 项 mock 测试，不联网）。测试覆盖权重学习、温度效应、种子复现、环去重、数据清洗、序列化往返、版本校验、端到端流程、命令行退出码、全角归一、扩散收敛与双后端一致性、相关查询的归一化与排序、mind 算子的 JSON 字段校验、残缺重试、并发编排与缓存等。
+当前：271 项测试通过、7 项跳过（含 mind 扩展 47 项 mock 测试，不联网）。测试覆盖权重学习、温度效应、种子复现、环去重、数据清洗、序列化往返、版本校验、端到端流程、命令行退出码、全角归一、扩散收敛与双后端一致性、相关查询的归一化与排序、mind 算子的 JSON 字段校验、残缺重试、并发编排与缓存等。
 
 ## 性能
 
@@ -391,7 +390,7 @@ python -m mypy src/leapgraph                                  # 类型检查
 - **精度只有相对数字，没有绝对数字**：0.9.0 起有一套零人工标注的自动评测（`benchmark/eval_auto.py`），用「留出半段语料里真实共现的词」当真值，能稳定比较两次改动谁更好，也能给出 P@10 的数值（当前默认排序 0.465）。但共现真值衡量的是「找回多少真实共现过的词」，不是「语义上有多相关」，对高频词天然有利。要回答「这个算法到底多准」，仍需一份人工标注的验收集（`benchmark/label.html` 复核 + `score.py` 计分）。
 - **概念提取有噪声**：停用词与词性过滤压不住所有泛化词。领域材料建议用 `--stopwords`、`--userdict`，否则"看着""像"这类词会占据图的中心。
 - **分词对古文不友好**：jieba 词典面向现代汉语，"小桥流水"会合并成一个地名。处理诗词或文言需自建词典。
-- **跳跃的局部性**：游走按边权采样，没有"避免重复访问"机制，在稠密三角上容易打转。
+- **跳跃仍可能重复**：默认反回头与近期重复惩罚只能降低打转概率，不保证路径无重复；小图、叶子节点和稠密三角中仍可能回到旧节点。需要严格无重复路径时，应使用专门的路径搜索，而不是随机游走。
 - **纯 Python 扩散慢**：不装 `[fast]` 时，5,000 节点图单次查询约 0.5 秒；交互式使用建议装 `[fast]`。
 - **跨后端不保证逐位相等**：两条实现数学等价，但浮点累加顺序不同，分数差在 1e-16 量级，同分节点可能换位。需要严格复现时固定 `backend`。
 - **低频专名需人工补词典**：`min_cooccurrence=2` 要求一对概念至少共现两次；jieba 还会把未登录专名切碎（「眉间尺」曾稳定切成「眉间」）。只存在于注释里的名字在注释剥离后仍会缺席——这是正确行为。

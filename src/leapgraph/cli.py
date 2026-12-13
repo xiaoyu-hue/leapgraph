@@ -104,6 +104,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_walk.add_argument("-n", "--steps", type=int, default=5, help="步数，默认 5")
     p_walk.add_argument("-t", "--temperature", type=float, default=1.0, help="温度，默认 1.0")
     p_walk.add_argument("--seed", type=int, default=None, help="随机种子")
+    p_walk.add_argument(
+        "--repeat-penalty", type=float, default=WalkParams().repeat_penalty,
+        help="近期重复访问惩罚，默认 2.0；设为 0 关闭",
+    )
+    p_walk.add_argument(
+        "--allow-backtrack", action="store_true",
+        help="允许立即回到上一个节点；默认避免，除非它是唯一邻居",
+    )
 
     p_cycles = sub.add_parser("cycles", help="枚举图中的闭环")
     p_cycles.add_argument("-g", "--graph", required=True, help="图 JSON 文件")
@@ -117,8 +125,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_diffuse.add_argument("-k", "--top", type=_non_negative_int, default=10, help="输出前 k 名，默认 10，不可为负")
     p_diffuse.add_argument(
-        "--damping", type=float, default=0.85,
-        help="阻尼系数，取值 (0,1)，越大扩散越远，默认 0.85",
+        "--damping", type=float, default=DiffusionParams().damping,
+        help="阻尼系数，取值 (0,1)，越大扩散越远，默认 0.96",
     )
     p_diffuse.add_argument(
         "--include-seeds", action="store_true", help="结果中包含种子本身（默认剔除）"
@@ -129,11 +137,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_related.add_argument("-s", "--seed", required=True, help="种子概念")
     p_related.add_argument("-k", "--top", type=_non_negative_int, default=10, help="输出前 k 名，默认 10，不可为负")
     p_related.add_argument(
-        "--damping", type=float, default=0.96,
+        "--damping", type=float, default=RelatedParams().damping,
         help="阻尼系数，越大扩散越远，须在 0 与 1 之间，默认 0.96",
     )
     p_related.add_argument(
-        "--tol", type=float, default=1e-6,
+        "--tol", type=float, default=RelatedParams().tol,
         help="收敛阈值，须为正数，默认 1e-6",
     )
 
@@ -222,7 +230,11 @@ def cmd_ingest(args: argparse.Namespace) -> int:
 def cmd_walk(args: argparse.Namespace) -> int:
     lg = LeapGraph.load(args.graph)
     result = lg.walk(args.start, WalkParams(
-        temperature=args.temperature, steps=args.steps, seed=args.seed
+        temperature=args.temperature,
+        steps=args.steps,
+        seed=args.seed,
+        avoid_backtrack=not args.allow_backtrack,
+        repeat_penalty=args.repeat_penalty,
     ))
     print(" → ".join(result.path))
     for i, step in enumerate(result.steps, 1):

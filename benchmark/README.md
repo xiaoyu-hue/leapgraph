@@ -10,10 +10,11 @@
 python3 benchmark/build_graph.py                # 从 corpus/ 重建图，产出 graph.json + metrics.json
 python3 benchmark/health.py                     # 体检，与 0.6.0 基准逐项比对，不一致时退出码 2
 python3 benchmark/eval_auto.py                  # 全自动评测：留出语料当真值，不需要人工标注
+python3 benchmark/walk_eval.py                  # 跳跃评测：重复率、回头率与边权消融
 python3 benchmark/score.py labels.json          # 标注完成后计分（现在没有 labels.json）
 ```
 
-`build_graph.py` / `health.py` / `eval_auto.py` 需要 `jieba>=0.42`（`pip install "leapgraph[ingest]"`），不需要 numpy/scipy；`score.py` 只需要标准库。
+`build_graph.py` / `health.py` / `eval_auto.py` / `walk_eval.py` 需要 `jieba>=0.42`（`pip install "leapgraph[ingest]"`），不需要 numpy/scipy；`score.py` 只需要标准库。
 
 ## 全自动评测（不需要人工标注）
 

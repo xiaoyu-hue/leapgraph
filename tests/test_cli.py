@@ -56,6 +56,10 @@ class TestCommands:
         assert main(["learn", "-i", str(data), "-o", str(graph)]) == 0
         assert graph.exists()
         assert main(["walk", "-g", str(graph), "-s", "a", "-n", "2", "--seed", "1"]) == 0
+        assert main([
+            "walk", "-g", str(graph), "-s", "a", "-n", "2", "--seed", "1",
+            "--repeat-penalty", "0", "--allow-backtrack",
+        ]) == 0
         assert main(["cycles", "-g", str(graph)]) == 0
 
     def test_diffuse_ranks_neighbors(self, tmp_path, capsys):
